@@ -13,4 +13,13 @@ def create_backend(cfg: LLMSettings) -> LLMBackend:
             cfg.keep_alive,
             cfg.timeout
         )
+    if cfg.backend == "lmstudio":
+        from assistant.llm.lmstudio_backend import LMStudioBackend  # lazy: only if needed.
+        return LMStudioBackend(
+            cfg.model,
+            cfg.host,
+            cfg.temperature,
+            cfg.max_tokens,
+            cfg.timeout,
+        )
     raise ValueError(f"Unknown LLM backend: {cfg.backend!r}")

@@ -9,6 +9,7 @@ stt:
   download_root: models/whisper
 llm:
   enabled: true
+  backend: lmstudio
   model: llama3.2
 tools:
   online: false

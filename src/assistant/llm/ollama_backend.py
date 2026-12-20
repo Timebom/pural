@@ -1,9 +1,9 @@
-import httpx2
+import httpx
 from ollama import Client, ResponseError
 
 from assistant.llm.base import LLMError, LLMResponse, Message, ToolCall, ToolSpec
 
-_UNREACHABLE = (OSError, httpx2.HTTPError) # server down, DNS, timeout, refused...
+_UNREACHABLE = (OSError, httpx.HTTPError) # server down, DNS, timeout, refused...
 
 
 def _to_ollama_tool(spec: ToolSpec) -> dict:

@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 
 class ConfigError(Exception):
@@ -45,7 +45,7 @@ class TTSSettings(_Section):
 
 class LLMSettings(_Section):
     enabled: bool = False # Mode A (rules only) unless turned on
-    backend: Literal["ollama"] = "ollama"
+    backend: Literal["ollama", "lmstudio"] = "ollama"
     model: str = "llama3.2"
     host: str = "http://localhost:11434"
     temperature: float = Field(0.0, ge=0, le=2) # 0 = repeatable routing
@@ -53,6 +53,15 @@ class LLMSettings(_Section):
     keep_alive: str = "30m"
     timeout: float = Field(60.0, gt=0)
     history_turns: int = Field(4, ge=0)
+
+    @model_validator(mode="after")
+    def _apply_backend_defaults(self) -> "LLMSettings":
+        if self.backend == "lmstudio":
+            if "host" not in self.model_fields_set:
+                self.host = "http://localhost:1234"
+            if "model" not in self.model_fields_set:
+                self.model = ""
+        return self
 
 
 class WeatherSettings(_Section):
