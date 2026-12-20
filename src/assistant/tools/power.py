@@ -18,7 +18,7 @@ _YES_PHRASES = {"do it", "go ahead"}
 def is_yes(text: str) -> bool:
     """Strict on purpose: only a clear yes counts. Anything else means no."""
     cleaned = normalize(text)
-    if cleaned is _YES_PHRASES:
+    if cleaned in _YES_PHRASES:
         return True
     words = cleaned.split()
     return bool(words) and words[0] in _YES and not (set(words) & _NO)
@@ -75,7 +75,7 @@ class WindowsPower:
 
 def get_backend() -> PowerBackend | None:
     return {
-        "linux": LinuxPower,
+        "Linux": LinuxPower,
         "Darwin": MacPower,
         "Windows": WindowsPower
     }.get(platform.system(), lambda: None)()
@@ -112,7 +112,7 @@ class PowerControl:
     def _handle(self, action: str, slots: dict[str, str]) -> ToolResult:
         label, doing, declined = _ACTIONS[action]
         if not self._enabled:
-            return ToolResult(False, "Power command are turned off in my settings.")
+            return ToolResult(False, "Power commands are turned off in my settings.")
         if self._backend is None and not self._dry_run:
             return ToolResult(False, "I can't control power on this system yet.")
         answer = slots.get("confirm")
