@@ -69,6 +69,24 @@ def build_default_engine() -> RuleEngine:
     e.add("suspend", _POLITE + rf"(?:suspend|hibernate)(?:\s+{_THE_MACHINE})?\s*$")
     e.add("suspend", _POLITE + rf"put\s+{_THE_MACHINE}\s+to\s+sleep\s*$")
 
+    # Music control. Whole-sentence anchored so "play chess" or "skip breakfast" stay chat.
+    _MEDIA = r"(?:(?:the|my|this)\s+)?(?:music|song|track|audio|playback)"
+    e.add("next_track",
+        _POLITE + r"(?:skip(?:\s+(?:this|the|to\s+the\s+next))?(?:\s+(?:song|track))?"
+        r"|(?:play\s+)?(?:the\s+)?next\s+(?:song|track))\s*$")
+    e.add("previous_track",
+        _POLITE + r"(?:(?:play\s+)?(?:the\s+)?(?:previous|last)\s+(?:song|track)"
+        r"|go\s+back\s+(?:a\s+)?(?:song|track))\s*$")
+    e.add("pause_music",
+        _POLITE + rf"(?:pause(?:\s+{_MEDIA})?|(?:stop|turn\s+off)\s+{_MEDIA}|stop\s+playing)\s*$")
+    e.add("play_music",
+        _POLITE + rf"(?:(?:play|resume|unpause)(?:\s+{_MEDIA})?"
+        rf"|(?:start|continue)\s+{_MEDIA}|continue\s+playing)\s*$")
+    e.add("now_playing",
+        r"^(?:what(?:'s| is)\s+(?:currently\s+)?playing(?:\s+(?:right\s+)?now)?"
+        r"|what\s+(?:song|track|music)\s+is\s+(?:this|playing)(?:\s+(?:right\s+)?now)?"
+        r"|who(?:'s| is)\s+(?:singing|playing)(?:\s+this)?|who\s+sings\s+this|now\s+playing)\s*$")
+
     # Weather: with a place, then with only a day, then bare.
     e.add("get_weather", r"\b(?:weather|forecast)\b.*?\b(?:in|at|for)\s+(?P<location>.+)")
     e.add("get_weather", r"\b(?:weather|forecast)\b.*?\b(?P<day>tomorrow)\b")

@@ -28,6 +28,11 @@ INTENT_SLOTS: dict[str, str | None] = {
     "list_alarms": None,
     "cancel_alarm": "which",
     "system_status": "what",
+    "play_music": None,
+    "pause_music": None,
+    "next_track": None,
+    "previous_track": None,
+    "now_playing": None,
 }
 CHAT = "chat"
 
@@ -57,6 +62,11 @@ Intents:
 - tell_joke: ONLY when the user asks for a joke or something to make them laugh.
 - get_weather: the user asks about the weather or a forecast. argument = the place and/or "tomorrow" if mentioned, else empty.
 - web_search: ONLY when the user explicitly asks to search, google or look something up online. argument = what to search for.
+- play_music: start or resume music playback in the currently open player.
+- pause_music: pause or stop music playback.
+- next_track: skip to the next song or track.
+- previous_track: go back to the previous song or track.
+- now_playing: the user asks what song, track or artist is currently playing.
 - chat: everything else, including questions, facts, trivia, stories, advice, greetings and small talk.
 
 Rules:
@@ -91,6 +101,11 @@ Examples:
 "is my computer running slow" -> {"intent": "system_status", "argument": "cpu"}
 "how much storage does the iPhone 17 have" -> {"intent": "chat", "argument": ""}
 "what's my phone battery at" -> {"intent": "chat", "argument": ""}
+"put the tunes back on" -> {"intent": "play_music", "argument": ""}
+"hold the music" -> {"intent": "pause_music", "argument": ""}
+"I don't like this song" -> {"intent": "next_track", "argument": ""}
+"play the previous track again" -> {"intent": "previous_track", "argument": ""}
+"what's the name of this track" -> {"intent": "now_playing", "argument": ""}
 """
 )
 
@@ -127,6 +142,11 @@ _EVIDENCE = {
     "list_alarms": r"alarm\w*",
     "cancel_alarm": r"alarm\w*",
     "system_status": r"battery|cpu|processor|memory|ram|disk|drive|storage|space|computer|laptop|mac|system|charg\w*|slow|full",
+    "play_music": r"play\w*|resume|unpause|music|song|track|tunes?|audio|playback",
+    "pause_music": r"pause\w*|stop|halt|hold|music|song|track|tunes?|audio|playback",
+    "next_track": r"next|skip|forward|song|track|music|different",
+    "previous_track": r"previous|prev|last|back|again|replay|song|track|music",
+    "now_playing": r"playing|song|track|artist|sing\w*|music|listening",
 }
 _EVIDENCE = {k: re.compile(rf"\b(?:{v})\b") for k, v in _EVIDENCE.items()}
 

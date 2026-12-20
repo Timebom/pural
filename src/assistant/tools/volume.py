@@ -55,7 +55,7 @@ class MacBackend:
 def get_backend() -> VolumeBackend | None:
     """Pick a backend for this OS, or None if nothing usable is installed."""
     system = platform.system()
-    if system == "linux":
+    if system == "Linux":
         if shutil.which("pactl"):
             return PactlBackend()
         if shutil.which("amixer"):
