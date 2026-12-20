@@ -9,6 +9,7 @@ from assistant.config import ToolsSettings
 from assistant.core.dispatcher import Dispatcher
 from assistant.interfaces import STT, ToolResult
 from assistant.tools import calculator, chat, clock, fun
+from assistant.tools.calendar import CalendarView
 from assistant.tools.music import MusicControl
 from assistant.tools.music import get_backend as get_music_backend
 from assistant.tools.power import PowerControl
@@ -33,6 +34,7 @@ def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | N
     timers = TimerManager(on_fire=notify)
     volume = VolumeControl(get_backend())
     music = MusicControl(get_music_backend())
+    calendar = CalendarView(cfg.calendar.path.expanduser())
     reminders = ReminderService(cfg.reminders.path.expanduser(), on_fire=notify)
     reminders.start()
     power = PowerControl(
@@ -65,6 +67,7 @@ def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | N
     d.register("next_track", music.next_track)
     d.register("previous_track", music.previous_track)
     d.register("now_playing", music.now_playing)
+    d.register("get_calendar", calendar.get_calendar)
     if cfg.online:
         weather = WeatherTool(cfg.weather.default_location, cfg.weather.timeout)
         search = WebSearch(cfg.search.region, cfg.search.backend,

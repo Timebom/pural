@@ -87,6 +87,28 @@ def build_default_engine() -> RuleEngine:
         r"|what\s+(?:song|track|music)\s+is\s+(?:this|playing)(?:\s+(?:right\s+)?now)?"
         r"|who(?:'s| is)\s+(?:singing|playing)(?:\s+this)?|who\s+sings\s+this|now\s+playing)\s*$")
 
+    # Calendar view: personal schedule/events only, never historical trivia.
+    _CAL_WHEN = (
+        r"(?:this|next)\s+week|today|tomorrow"
+        r"|(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+        r"|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}"
+    )
+    _CAL_CONTEXT = (
+        r"(?:(?:what(?:'s| is)\s+on\s+)?(?:my|the)\s+(?:calendar|schedule|agenda)"
+        r"|(?:check|show|read|view|list)\s+(?:my\s+)?(?:calendar|schedule|agenda|events|meetings|appointments)"
+        r"|(?:my|upcoming)\s+(?:events|meetings|appointments)"
+        r"|do\s+i\s+have\s+(?:any\s+)?(?:events|meetings|appointments|anything\s+on\s+my\s+(?:calendar|schedule)))"
+    )
+    e.add("get_calendar",
+        r"\b(?:what(?:'s| is)|when(?:'s| is))\s+(?:my\s+|the\s+)?(?P<when>next)\s+"
+        r"(?:calendar\s+)?(?:event|meeting|appointment)\b")
+    e.add("get_calendar",
+        rf"\b{_CAL_CONTEXT}\b.*?\b(?:for|on)?\s*(?P<when>{_CAL_WHEN})\b")
+    e.add("get_calendar",
+        r"\b(?P<when>today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?:'s)?\s+"
+        r"(?:calendar|schedule|agenda|events|meetings|appointments)\b")
+    e.add("get_calendar", rf"\b{_CAL_CONTEXT}\b")
+
     # Weather: with a place, then with only a day, then bare.
     e.add("get_weather", r"\b(?:weather|forecast)\b.*?\b(?:in|at|for)\s+(?P<location>.+)")
     e.add("get_weather", r"\b(?:weather|forecast)\b.*?\b(?P<day>tomorrow)\b")

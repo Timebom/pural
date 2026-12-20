@@ -33,6 +33,7 @@ INTENT_SLOTS: dict[str, str | None] = {
     "next_track": None,
     "previous_track": None,
     "now_playing": None,
+    "get_calendar": "when",
 }
 CHAT = "chat"
 
@@ -67,6 +68,7 @@ Intents:
 - next_track: skip to the next song or track.
 - previous_track: go back to the previous song or track.
 - now_playing: the user asks what song, track or artist is currently playing.
+- get_calendar: the user asks about events, meetings, appointments or their schedule on their calendar. argument = "today", "tomorrow", "this week", "next week", a weekday, a date, or "next" for the next event; empty for today.
 - chat: everything else, including questions, facts, trivia, stories, advice, greetings and small talk.
 
 Rules:
@@ -106,6 +108,8 @@ Examples:
 "I don't like this song" -> {"intent": "next_track", "argument": ""}
 "play the previous track again" -> {"intent": "previous_track", "argument": ""}
 "what's the name of this track" -> {"intent": "now_playing", "argument": ""}
+"am I busy tomorrow" -> {"intent": "get_calendar", "argument": "tomorrow"}
+"when is my next appointment" -> {"intent": "get_calendar", "argument": "next"}
 """
 )
 
@@ -147,6 +151,7 @@ _EVIDENCE = {
     "next_track": r"next|skip|forward|song|track|music|different",
     "previous_track": r"previous|prev|last|back|again|replay|song|track|music",
     "now_playing": r"playing|song|track|artist|sing\w*|music|listening",
+    "get_calendar": r"calendar|schedule|agenda|events?|meetings?|appointments?|busy|plans?|free|next",
 }
 _EVIDENCE = {k: re.compile(rf"\b(?:{v})\b") for k, v in _EVIDENCE.items()}
 

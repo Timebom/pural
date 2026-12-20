@@ -80,6 +80,10 @@ class RemindersSettings(_Section):
     path: Path = Path.home() / ".assistant" / "reminders.json"
 
 
+class CalendarSettings(_Section):
+    path: Path = Path.home() / ".assistant" / "calendars"  # .ics file or directory of .ics files
+
+
 class PowerSettings(_Section):
     enabled: bool = True
     dry_run: bool = False # speak the whole conversation, but never touch the computer
@@ -90,6 +94,7 @@ class ToolsSettings(_Section):
     weather: WeatherSettings = Field(default_factory=WeatherSettings)
     search: SearchSettings = Field(default_factory=SearchSettings)
     reminders: RemindersSettings = Field(default_factory=RemindersSettings)
+    calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     power: PowerSettings = Field(default_factory=PowerSettings)
 
 
