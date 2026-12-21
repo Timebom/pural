@@ -1,0 +1,161 @@
+export type AssistantState = 'idle' | 'listening' | 'transcribing' | 'thinking' | 'speaking';
+
+export type CheckStatus = 'ok' | 'warn' | 'fail' | 'off';
+
+export type LLMBackendKind = 'ollama' | 'lmstudio';
+
+export interface HistoryItem {
+	type: 'user' | 'assistant' | 'announcement';
+	text: string;
+	timestamp: number;
+	awaiting_answer?: boolean;
+}
+
+export interface SnapshotFrame {
+	type: 'snapshot';
+	state: AssistantState;
+	muted: boolean;
+	llm_problem: string | null;
+	voice_available: boolean;
+	history: HistoryItem[];
+}
+
+export interface StateFrame {
+	type: 'state';
+	state: AssistantState;
+	timestamp: number;
+}
+
+export interface TextFrame {
+	type: 'user' | 'assistant' | 'announcement' | 'error';
+	text: string;
+	timestamp: number;
+	awaiting_answer?: boolean;
+}
+
+export interface MuteFrame {
+	type: 'mute';
+	muted: boolean;
+}
+
+export interface ConfigUpdatedFrame {
+	type: 'config_updated';
+	state: AssistantState;
+	muted: boolean;
+	llm_problem: string | null;
+}
+
+export interface PongFrame {
+	type: 'pong';
+}
+
+export type ServerFrame =
+	| SnapshotFrame
+	| StateFrame
+	| TextFrame
+	| MuteFrame
+	| ConfigUpdatedFrame
+	| PongFrame;
+
+export interface CheckItem {
+	group: string;
+	name: string;
+	status: CheckStatus;
+	detail: string;
+}
+
+export interface StatusResponse {
+	checks: CheckItem[];
+	summary: Record<CheckStatus, number>;
+}
+
+export interface AudioDevice {
+	index: number;
+	name: string;
+	inputs: number;
+	outputs: number;
+	default_rate: number;
+	is_default_input: boolean;
+	is_default_output: boolean;
+}
+
+export interface AudioDevicesResponse {
+	devices: AudioDevice[];
+	error: string | null;
+}
+
+export interface ModelsResponse {
+	backend: LLMBackendKind;
+	host: string;
+	models: string[];
+	error: string | null;
+}
+
+export interface AssistantSettings {
+	audio: {
+		input_device: number | null;
+	};
+	vad: {
+		path: string;
+		threshold: number;
+		command_silence: number;
+		answer_silence: number;
+		wait_seconds: number;
+		max_seconds: number;
+		preroll_frames: number;
+	};
+	wake: {
+		phrase: string;
+		threshold: number;
+		cooldown_seconds: number;
+	};
+	stt: {
+		model: string;
+		download_root: string;
+		device: string;
+		compute_type: string;
+	};
+	tts: {
+		path: string;
+	};
+	llm: {
+		enabled: boolean;
+		backend: LLMBackendKind;
+		model: string;
+		host: string;
+		temperature: number;
+		max_tokens: number;
+		keep_alive: string;
+		timeout: number;
+		history_turns: number;
+	};
+	tools: {
+		online: boolean;
+		weather: {
+			default_location: string;
+			timeout: number;
+		};
+		search: {
+			region: string;
+			backend: string;
+			max_results: number;
+			timeout: number;
+		};
+		reminders: {
+			path: string;
+		};
+		calendar: {
+			path: string;
+		};
+		power: {
+			enabled: boolean;
+			dry_run: boolean;
+		};
+	};
+}
+
+export interface ConfigResponse {
+	config: AssistantSettings;
+	path: string;
+	llm_problem: string | null;
+}

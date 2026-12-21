@@ -1,0 +1,80 @@
+import type {
+	AudioDevicesResponse,
+	ConfigResponse,
+	LLMBackendKind,
+	ModelsResponse,
+	StatusResponse,
+} from './types';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+	const res = await fetch(url, {
+		headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+		...init,
+	});
+	if (!res.ok) {
+		let detail = `HTTP ${res.status}`;
+		try {
+			const body = await res.json();
+			if (typeof body?.detail === 'string') {
+				detail = body.detail;
+			}
+		} catch {
+			// ignore non-JSON error body
+		}
+		throw new Error(detail);
+	}
+	return (await res.json()) as T;
+}
+
+export function fetchStatus(): Promise<StatusResponse> {
+	return request<StatusResponse>('/api/status');
+}
+
+export function fetchConfig(): Promise<ConfigResponse> {
+	return request<ConfigResponse>('/api/config');
+}
+
+export function patchConfig(patch: Record<string, unknown>): Promise<ConfigResponse> {
+	return request<ConfigResponse>('/api/config', {
+		method: 'PATCH',
+		body: JSON.stringify(patch),
+	});
+}
+
+export function fetchModels(backend?: LLMBackendKind, host?: string): Promise<ModelsResponse> {
+	const params = new URLSearchParams();
+	if (backend) params.set('backend', backend);
+	if (host) params.set('host', host);
+	const qs = params.toString();
+	return request<ModelsResponse>(`/api/llm/models${qs ? `?${qs}` : ''}`);
+}
+
+export function fetchAudioDevices(): Promise<AudioDevicesResponse> {
+	return request<AudioDevicesResponse>('/api/audio/devices');
+}
+
+export function postChat(text: string, speak = true): Promise<{ text: string; awaiting_answer: boolean }> {
+	return request('/api/chat', {
+		method: 'POST',
+		body: JSON.stringify({ text, speak }),
+	});
+}
+
+export function postMute(muted: boolean): Promise<{ muted: boolean }> {
+	return request('/api/mute', {
+		method: 'POST',
+		body: JSON.stringify({ muted }),
+	});
+}
+
+export function postCancel(): Promise<{ ok: boolean }> {
+	return request('/api/cancel', { method: 'POST' });
+}
+
+export function postVoiceListen(speak = true): Promise<{
+	transcript: string;
+	reply: string;
+	awaiting_answer: boolean;
+}> {
+	return request(`/api/voice/listen?speak=${speak ? 'true' : 'false'}`, { method: 'POST' });
+}

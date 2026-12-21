@@ -1,0 +1,129 @@
+@import 'tailwindcss';
+
+@theme {
+	/* Surface Colors */
+	--color-primary: var(--bg-primary);
+	--color-secondary: var(--bg-secondary);
+	--color-tertiary: var(--bg-tertiary);
+	--color-card: var(--card-bg);
+
+	/* Text Colors */
+	--color-text-main: var(--text-primary);
+	--color-text-sub: var(--text-secondary);
+	--color-text-muted: var(--text-muted);
+
+	/* Retro Accents */
+	--color-retro-red: var(--accent-red);
+	--color-retro-blue: var(--accent-blue);
+	--color-retro-green: var(--accent-green);
+	--color-retro-yellow: var(--accent-yellow);
+	--color-retro-purple: var(--accent-purple);
+
+	/* Borders & Shadows */
+	--color-retro-border: var(--border-color);
+}
+
+:root {
+	--bg-primary: #f7f0e1;
+	--bg-secondary: #efe6d4;
+	--bg-tertiary: #e6dcc8;
+	--text-primary: #2a2a2a;
+	--text-secondary: #5a5a5a;
+	--text-muted: #8a8a8a;
+	--border-color: #c4b8a4;
+	--shadow-color: rgba(0, 0, 0, 0.08);
+	--accent-red: #d4958f;
+	--accent-blue: #8fa5d4;
+	--accent-green: #9dc4a1;
+	--accent-yellow: #ddc78f;
+	--accent-purple: #b89dd4;
+	--button-bg: #e8e2d5;
+	--button-hover: #ddd5c5;
+	--input-bg: #faf8f3;
+	--card-bg: #fefdfb;
+}
+
+[data-theme='dark'] {
+	--bg-primary: #2b2d31;
+	--bg-secondary: #35383d;
+	--bg-tertiary: #3f4248;
+	--text-primary: #e8e2d5;
+	--text-secondary: #c5bfb0;
+	--text-muted: #8a8680;
+	--border-color: #4a4d52;
+	--shadow-color: rgba(0, 0, 0, 0.3);
+	--accent-red: #b58780;
+	--accent-blue: #7a8eb8;
+	--accent-green: #87a88b;
+	--accent-yellow: #c4b080;
+	--accent-purple: #9d87b8;
+	--button-bg: #3f4248;
+	--button-hover: #4a4e55;
+	--input-bg: #35383d;
+	--card-bg: #32353a;
+}
+
+@layer base {
+	body {
+		font-family: 'Courier New', monospace;
+	}
+
+	body {
+		@apply bg-primary text-text-main font-mono transition-colors duration-300;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		@apply text-text-main font-bold;
+	}
+
+	p {
+		@apply text-text-sub;
+	}
+}
+
+/* Custom Retro Button Utility */
+@layer components {
+	.retro-btn {
+		@apply border-retro-border cursor-pointer rounded-lg border-2 bg-(--button-bg) px-6 py-3 font-bold shadow-[3px_3px_0_var(--shadow-color)] transition-all duration-200 hover:translate-x-px hover:translate-y-px hover:bg-(--button-hover) hover:shadow-[2px_2px_0_var(--shadow-color)] active:translate-x-0.75 active:translate-y-0.75 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50;
+	}
+
+	.retro-btn-sm {
+		@apply border-retro-border cursor-pointer rounded-lg border-2 bg-(--button-bg) px-3 py-1.5 text-xs font-bold shadow-[2px_2px_0_var(--shadow-color)] transition-all duration-200 hover:translate-x-px hover:translate-y-px hover:bg-(--button-hover) hover:shadow-[1px_1px_0_var(--shadow-color)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-50;
+	}
+
+	.retro-card {
+		@apply bg-card border-retro-border mb-6 rounded-xl border-2 p-6 shadow-[5px_5px_0_var(--shadow-color)] transition-all duration-300 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[7px_7px_0_var(--shadow-color)];
+	}
+
+	.retro-panel {
+		@apply bg-card border-retro-border rounded-xl border-2 p-5 shadow-[5px_5px_0_var(--shadow-color)];
+	}
+
+	.retro-input {
+		@apply border-retro-border text-text-main w-full rounded-lg border-2 bg-(--input-bg) px-3 py-2 text-sm outline-none focus:border-retro-blue;
+	}
+
+	.retro-badge {
+		@apply border-retro-border inline-flex items-center gap-1.5 rounded-md border-2 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider;
+	}
+}
+
+@keyframes retro-pulse-bar {
+	0%,
+	100% {
+		transform: scaleY(0.35);
+	}
+	50% {
+		transform: scaleY(1);
+	}
+}
+
+.retro-bar {
+	animation: retro-pulse-bar 0.7s ease-in-out infinite;
+	transform-origin: bottom;
+}

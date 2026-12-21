@@ -32,3 +32,7 @@ tests/
 
 # Extra
 memory/*
+
+# Web UI (Bun / Vite)
+ui/node_modules/
+ui/dist/
