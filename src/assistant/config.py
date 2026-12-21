@@ -1,5 +1,6 @@
+import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -108,10 +109,14 @@ class Settings(_Section):
     tools: ToolsSettings = Field(default_factory=ToolsSettings)
 
 
+def default_config_path() -> Path:
+    return Path.home() / ".assistant" / "config.yaml"
+
+
 def load_settings(path: str | Path | None = None) -> Settings:
-    """Defaults, overridden by a YAML file. With no path, uses ./config.yaml if it exists."""
+    """Defaults, overridden by a YAML file. With no path, uses ~/.assistant/config.yaml if it exists."""
     if path is None:
-        path = Path.home() / ".assistant" / "config.yaml"
+        path = default_config_path()
         if not path.exists():
             return Settings()
     file = Path(path)
@@ -122,3 +127,41 @@ def load_settings(path: str | Path | None = None) -> Settings:
         return Settings.model_validate(data)
     except (yaml.YAMLError, ValidationError) as e:
         raise ConfigError(f"{file}: {e}") from e
+
+
+def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = _deep_merge(merged[key], value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def merge_settings(current: Settings, patch: dict[str, Any]) -> Settings:
+    """Apply a partial nested dict patch to current settings and validate."""
+    if not isinstance(patch, dict):
+        raise ConfigError("settings patch must be a mapping")
+    merged = _deep_merge(current.model_dump(mode="json"), patch)
+    llm_patch = patch.get("llm")
+    if isinstance(llm_patch, dict) and "backend" in llm_patch and llm_patch["backend"] != current.llm.backend:
+        if "host" not in llm_patch:
+            merged["llm"].pop("host", None)
+        if "model" not in llm_patch:
+            merged["llm"].pop("model", None)
+    try:
+        return Settings.model_validate(merged)
+    except ValidationError as e:
+        raise ConfigError(str(e)) from e
+
+
+def save_settings(cfg: Settings, path: str | Path | None = None) -> Path:
+    """Atomically write settings to YAML. Defaults to ~/.assistant/config.yaml."""
+    target = Path(path).expanduser() if path is not None else default_config_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    text = yaml.safe_dump(cfg.model_dump(mode="json"), sort_keys=False)
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, target)
+    return target

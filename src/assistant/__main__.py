@@ -15,7 +15,10 @@ def main() -> None:
     mode.add_argument("--voice", action="store_true", help="push-to-talk")
     mode.add_argument("--wake", action="store_true", help="always listening")
     mode.add_argument("--status", action="store_true", help="check tools, models, audio, and LLM status")
+    mode.add_argument("--ui", action="store_true", help="start localhost API & Web UI server")
     parser.add_argument("--config", help="path to a YAML settings file")
+    parser.add_argument("--host", default="127.0.0.1", help="host to bind in --ui mode (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765, help="port to bind in --ui mode (default: 8765)")
     parser.add_argument("--verbose", action="store_true", help="show timing logs")
     args = parser.parse_args()
     logging.basicConfig(
@@ -34,6 +37,11 @@ def main() -> None:
         print(format_report(results))
         if any(r.status == "fail" for r in results):
             sys.exit(1)
+        return
+
+    if args.ui:
+        from assistant.server import run_server
+        run_server(cfg, config_path=args.config, host=args.host, port=args.port)
         return
 
     speaker = Speaker(PiperTTS(cfg.tts.path))

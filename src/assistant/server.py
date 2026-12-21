@@ -1,0 +1,504 @@
+import asyncio
+from collections import deque
+from collections.abc import Callable
+from contextlib import asynccontextmanager
+import logging
+from pathlib import Path
+import threading
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from assistant.config import (
+    ConfigError,
+    LLMSettings,
+    Settings,
+    default_config_path,
+    merge_settings,
+    save_settings,
+)
+from assistant.controller import AssistantController, AssistantEvent
+from assistant.diagnostics import Probes, run_diagnostics
+from assistant.llm.base import LLMError
+from assistant.llm.factory import list_available_models
+from assistant.speaker import Speaker
+
+log = logging.getLogger(__name__)
+
+_HISTORY_LIMIT = 100
+_LOCALHOST_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+
+
+class ChatRequest(BaseModel):
+    text: str
+    speak: bool = True
+
+
+class MuteRequest(BaseModel):
+    muted: bool
+
+
+def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
+    payload: dict[str, Any] = {"type": event.kind, "timestamp": event.timestamp}
+    if event.kind == "state":
+        payload["state"] = event.state
+    else:
+        payload["text"] = event.text
+    if event.kind == "assistant":
+        payload["awaiting_answer"] = event.awaiting_answer
+    return payload
+
+
+class _WebSocketHub:
+    """Thread-safe WebSocket broadcaster bridging sync worker threads to FastAPI's event loop."""
+
+    def __init__(self) -> None:
+        self._connections: set[WebSocket] = set()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._lock = threading.Lock()
+
+    def attach_loop(self, loop: asyncio.AbstractEventLoop | None) -> None:
+        with self._lock:
+            self._loop = loop
+
+    async def connect(self, websocket: WebSocket) -> None:
+        await websocket.accept()
+        self._connections.add(websocket)
+
+    def disconnect(self, websocket: WebSocket) -> None:
+        self._connections.discard(websocket)
+
+    async def broadcast(self, payload: dict[str, Any]) -> None:
+        dead: list[WebSocket] = []
+        for ws in list(self._connections):
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self._connections.discard(ws)
+
+    def broadcast_threadsafe(self, payload: dict[str, Any]) -> None:
+        with self._lock:
+            loop = self._loop
+        if loop is None or loop.is_closed():
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self.broadcast(payload), loop)
+        except RuntimeError:
+            pass  # loop shutting down
+
+
+class _VoiceCapture:
+    """Lazy-loaded push-to-talk capture (Silero VAD + Faster-Whisper STT)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._vad = None
+        self._stt = None
+        self._loaded_key: tuple[str, str, str, str, str] | None = None
+
+    def _ensure_loaded(self, cfg: Settings):
+        key = (
+            str(cfg.vad.path),
+            cfg.stt.model,
+            str(cfg.stt.download_root),
+            cfg.stt.device,
+            cfg.stt.compute_type,
+        )
+        if self._loaded_key == key and self._vad is not None and self._stt is not None:
+            return self._vad, self._stt
+        from assistant.stt import FasterWhisperSTT
+        from assistant.vad import SileroVAD
+
+        self._vad = SileroVAD(cfg.vad.path, threshold=cfg.vad.threshold)
+        self._stt = FasterWhisperSTT(
+            cfg.stt.model, cfg.stt.download_root, cfg.stt.device, cfg.stt.compute_type
+        )
+        self._loaded_key = key
+        return self._vad, self._stt
+
+    def __call__(self, controller: AssistantController, cfg: Settings) -> str:
+        from assistant.runtime import listen_once
+
+        with self._lock:
+            vad, stt = self._ensure_loaded(cfg)
+            controller.set_state("listening")
+            try:
+                with controller.recording():
+                    return listen_once(
+                        vad,
+                        stt,
+                        device=cfg.audio.input_device,
+                        silence_seconds=cfg.vad.answer_silence,
+                        wait_seconds=cfg.vad.wait_seconds,
+                        max_seconds=cfg.vad.max_seconds,
+                        preroll_frames=cfg.vad.preroll_frames,
+                    )
+            finally:
+                controller.set_state("idle")
+
+
+def _default_controller_factory(cfg: Settings) -> AssistantController:
+    speaker: Speaker | None = None
+    try:
+        from assistant.tts import PiperTTS
+        speaker = Speaker(PiperTTS(cfg.tts.path))
+    except Exception as e:
+        log.warning("TTS unavailable in UI mode (%s); continuing without speech output", e)
+    return AssistantController(cfg, speaker=speaker)
+
+
+def _default_audio_devices() -> list[dict[str, Any]]:
+    from assistant.audio import list_devices
+    return list_devices()
+
+
+ControllerFactory = Callable[[Settings], AssistantController]
+VoiceCaptureFn = Callable[[AssistantController, Settings], str]
+
+
+class _ServerState:
+    def __init__(
+        self,
+        cfg: Settings,
+        config_path: Path,
+        controller_factory: ControllerFactory,
+        voice_capture: VoiceCaptureFn | None,
+        diagnostic_probes: Probes | None,
+        list_models_fn: Callable[[LLMSettings], list[str]],
+        list_devices_fn: Callable[[], list[dict[str, Any]]],
+    ) -> None:
+        self.cfg = cfg
+        self.config_path = config_path
+        self.controller_factory = controller_factory
+        self.voice_capture = voice_capture
+        self.diagnostic_probes = diagnostic_probes
+        self.list_models_fn = list_models_fn
+        self.list_devices_fn = list_devices_fn
+        self.hub = _WebSocketHub()
+        self.history: deque[dict[str, Any]] = deque(maxlen=_HISTORY_LIMIT)
+        self.history_lock = threading.Lock()
+        self.listen_lock = threading.Lock()
+        self.reload_lock = threading.Lock()
+        self.controller: AssistantController = controller_factory(cfg)
+        self._unsubscribe = self.controller.subscribe(self.on_event)
+
+    def on_event(self, event: AssistantEvent) -> None:
+        payload = _event_to_payload(event)
+        if event.kind in ("user", "assistant", "announcement"):
+            with self.history_lock:
+                self.history.append(payload)
+        self.hub.broadcast_threadsafe(payload)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self.history_lock:
+            items = list(self.history)
+        return {
+            "type": "snapshot",
+            "state": self.controller.state,
+            "muted": self.controller.muted,
+            "llm_problem": self.controller.llm_problem,
+            "voice_available": self.voice_capture is not None,
+            "history": items,
+        }
+
+    def reload(self, new_cfg: Settings) -> AssistantController:
+        with self.reload_lock:
+            was_muted = self.controller.muted
+            new_ctrl = self.controller_factory(new_cfg)
+            new_ctrl.set_muted(was_muted)
+            old_ctrl = self.controller
+            old_unsub = self._unsubscribe
+            self.cfg = new_cfg
+            self.controller = new_ctrl
+            self._unsubscribe = new_ctrl.subscribe(self.on_event)
+            old_unsub()
+            old_ctrl.close()
+            self.hub.broadcast_threadsafe({
+                "type": "config_updated",
+                "state": new_ctrl.state,
+                "muted": new_ctrl.muted,
+                "llm_problem": new_ctrl.llm_problem,
+            })
+            return new_ctrl
+
+    def listen_and_reply(self, speak: bool = True) -> dict[str, Any]:
+        if self.voice_capture is None:
+            raise RuntimeError("Voice capture is not available in this session.")
+        if not self.listen_lock.acquire(blocking=False):
+            raise RuntimeError("Already listening.")
+        try:
+            transcript = self.voice_capture(self.controller, self.cfg).strip()
+            self.controller.flush_announcements()
+            if not transcript:
+                return {"transcript": "", "reply": "", "awaiting_answer": False}
+            reply = self.controller.handle_text(transcript, speak=speak)
+            return {
+                "transcript": transcript,
+                "reply": reply.text,
+                "awaiting_answer": reply.awaiting_answer,
+            }
+        finally:
+            self.listen_lock.release()
+
+    def close(self) -> None:
+        self._unsubscribe()
+        self.controller.close()
+
+
+def create_app(
+    cfg: Settings,
+    *,
+    config_path: str | Path | None = None,
+    controller_factory: ControllerFactory | None = None,
+    voice_capture: VoiceCaptureFn | None = None,
+    enable_default_voice: bool = True,
+    diagnostic_probes: Probes | None = None,
+    list_models_fn: Callable[[LLMSettings], list[str]] = list_available_models,
+    list_devices_fn: Callable[[], list[dict[str, Any]]] = _default_audio_devices,
+    static_dir: str | Path | None = None,
+) -> FastAPI:
+    """Create the localhost FastAPI app exposing REST + WebSocket endpoints for the UI."""
+    resolved_config_path = (
+        Path(config_path).expanduser() if config_path is not None else default_config_path()
+    )
+    capture = voice_capture if voice_capture is not None else (
+        _VoiceCapture() if enable_default_voice else None
+    )
+    state = _ServerState(
+        cfg=cfg,
+        config_path=resolved_config_path,
+        controller_factory=controller_factory or _default_controller_factory,
+        voice_capture=capture,
+        diagnostic_probes=diagnostic_probes,
+        list_models_fn=list_models_fn,
+        list_devices_fn=list_devices_fn,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        state.hub.attach_loop(asyncio.get_running_loop())
+        try:
+            yield
+        finally:
+            state.hub.attach_loop(None)
+            state.close()
+
+    app = FastAPI(title="Pural Assistant Local API", lifespan=lifespan)
+    app.state.server = state
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=_LOCALHOST_ORIGIN_REGEX,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/api/health")
+    async def health() -> dict[str, Any]:
+        return {
+            "ok": True,
+            "state": state.controller.state,
+            "muted": state.controller.muted,
+            "llm_problem": state.controller.llm_problem,
+            "voice_available": state.voice_capture is not None,
+        }
+
+    @app.get("/api/status")
+    async def status() -> dict[str, Any]:
+        checks = await asyncio.to_thread(
+            run_diagnostics,
+            state.cfg,
+            config_path=state.config_path if state.config_path.exists() else None,
+            probes=state.diagnostic_probes,
+        )
+        summary = {"ok": 0, "warn": 0, "fail": 0, "off": 0}
+        for item in checks:
+            summary[item.status] += 1
+        return {
+            "checks": [
+                {
+                    "group": c.group,
+                    "name": c.name,
+                    "status": c.status,
+                    "detail": c.detail,
+                }
+                for c in checks
+            ],
+            "summary": summary,
+        }
+
+    @app.get("/api/history")
+    async def history() -> dict[str, Any]:
+        with state.history_lock:
+            return {"history": list(state.history)}
+
+    @app.get("/api/config")
+    async def get_config() -> dict[str, Any]:
+        return {
+            "config": state.cfg.model_dump(mode="json"),
+            "path": str(state.config_path),
+            "llm_problem": state.controller.llm_problem,
+        }
+
+    @app.patch("/api/config")
+    async def patch_config(patch: dict[str, Any]) -> dict[str, Any]:
+        try:
+            new_cfg = merge_settings(state.cfg, patch)
+        except ConfigError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        try:
+            saved = await asyncio.to_thread(save_settings, new_cfg, state.config_path)
+        except OSError as e:
+            raise HTTPException(status_code=500, detail=f"Could not save settings: {e}") from e
+        new_ctrl = await asyncio.to_thread(state.reload, new_cfg)
+        return {
+            "config": new_cfg.model_dump(mode="json"),
+            "path": str(saved),
+            "llm_problem": new_ctrl.llm_problem,
+        }
+
+    @app.get("/api/llm/models")
+    async def llm_models(
+        backend: str | None = Query(default=None),
+        host: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        llm_patch: dict[str, Any] = {}
+        if backend is not None:
+            llm_patch["backend"] = backend
+        if host is not None:
+            llm_patch["host"] = host
+        try:
+            probe_cfg = merge_settings(state.cfg, {"llm": llm_patch}).llm if llm_patch else state.cfg.llm
+        except ConfigError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        try:
+            models = await asyncio.to_thread(state.list_models_fn, probe_cfg)
+            return {
+                "backend": probe_cfg.backend,
+                "host": probe_cfg.host,
+                "models": models,
+                "error": None,
+            }
+        except LLMError as e:
+            return {
+                "backend": probe_cfg.backend,
+                "host": probe_cfg.host,
+                "models": [],
+                "error": str(e),
+            }
+
+    @app.get("/api/audio/devices")
+    async def audio_devices() -> dict[str, Any]:
+        try:
+            devices = await asyncio.to_thread(state.list_devices_fn)
+            return {"devices": devices, "error": None}
+        except Exception as e:
+            return {"devices": [], "error": str(e)}
+
+    @app.post("/api/chat")
+    async def chat(req: ChatRequest) -> dict[str, Any]:
+        text = req.text.strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="text must not be empty")
+        reply = await asyncio.to_thread(state.controller.handle_text, text, speak=req.speak)
+        return {"text": reply.text, "awaiting_answer": reply.awaiting_answer}
+
+    @app.post("/api/mute")
+    async def mute(req: MuteRequest) -> dict[str, Any]:
+        state.controller.set_muted(req.muted)
+        await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
+        return {"muted": state.controller.muted}
+
+    @app.post("/api/cancel")
+    async def cancel() -> dict[str, Any]:
+        state.controller.cancel()
+        return {"ok": True, "state": state.controller.state}
+
+    @app.post("/api/voice/listen")
+    async def voice_listen(speak: bool = True) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(state.listen_and_reply, speak)
+        except RuntimeError as e:
+            status_code = 409 if "Already listening" in str(e) else 503
+            raise HTTPException(status_code=status_code, detail=str(e)) from e
+        except Exception as e:
+            log.exception("voice capture failed")
+            raise HTTPException(status_code=503, detail=f"Voice capture failed: {e}") from e
+
+    @app.websocket("/ws")
+    async def websocket_endpoint(websocket: WebSocket) -> None:
+        await state.hub.connect(websocket)
+        try:
+            await websocket.send_json(state.snapshot())
+            while True:
+                try:
+                    msg = await websocket.receive_json()
+                except ValueError:
+                    await websocket.send_json({"type": "error", "text": "Invalid JSON message."})
+                    continue
+                if not isinstance(msg, dict):
+                    await websocket.send_json({"type": "error", "text": "Message must be a JSON object."})
+                    continue
+
+                kind = msg.get("type")
+                if kind == "ping":
+                    await websocket.send_json({"type": "pong"})
+                elif kind == "chat":
+                    text = str(msg.get("text", "")).strip()
+                    speak = bool(msg.get("speak", True))
+                    if text:
+                        asyncio.create_task(
+                            asyncio.to_thread(state.controller.handle_text, text, speak=speak)
+                        )
+                elif kind == "mute":
+                    state.controller.set_muted(bool(msg.get("muted", False)))
+                    await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
+                elif kind == "cancel":
+                    state.controller.cancel()
+                elif kind == "listen":
+                    speak = bool(msg.get("speak", True))
+
+                    async def _run_listen() -> None:
+                        try:
+                            await asyncio.to_thread(state.listen_and_reply, speak)
+                        except Exception as e:
+                            await state.hub.broadcast({"type": "error", "text": str(e)})
+
+                    asyncio.create_task(_run_listen())
+                else:
+                    await websocket.send_json({"type": "error", "text": f"Unknown command: {kind!r}"})
+        except WebSocketDisconnect:
+            pass
+        finally:
+            state.hub.disconnect(websocket)
+
+    if static_dir is not None:
+        dist = Path(static_dir)
+        if dist.is_dir():
+            app.mount("/", StaticFiles(directory=dist, html=True), name="ui")
+
+    return app
+
+
+def run_server(
+    cfg: Settings,
+    *,
+    config_path: str | Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    static_dir: str | Path | None = None,
+) -> None:
+    """Start the localhost Uvicorn server."""
+    import uvicorn
+
+    if static_dir is None:
+        candidate = Path(__file__).resolve().parents[2] / "ui" / "dist"
+        static_dir = candidate if candidate.is_dir() else None
+    app = create_app(cfg, config_path=config_path, static_dir=static_dir)
+    print(f"Pural API listening on http://{host}:{port} (Ctrl+C to quit)")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
