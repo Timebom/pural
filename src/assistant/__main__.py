@@ -17,6 +17,7 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--voice", action="store_true", help="push-to-talk")
     mode.add_argument("--wake", action="store_true", help="always listening")
+    mode.add_argument("--status", action="store_true", help="check tools, models, audio, and LLM status")
     parser.add_argument("--config", help="path to a YAML settings file")
     parser.add_argument("--verbose", action="store_true", help="show timing logs")
     args = parser.parse_args()
@@ -29,6 +30,14 @@ def main() -> None:
         cfg = load_settings(args.config)
     except ConfigError as e:
         sys.exit(f"Could not load settings: {e}")
+
+    if args.status:
+        from assistant.diagnostics import format_report, run_diagnostics
+        results = run_diagnostics(cfg, config_path=args.config)
+        print(format_report(results))
+        if any(r.status == "fail" for r in results):
+            sys.exit(1)
+        return
 
     speaker = Speaker(PiperTTS(cfg.tts.path))
     announcer = Announcer()
