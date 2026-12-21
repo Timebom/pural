@@ -1,0 +1,115 @@
+<script lang="ts">
+	import type { AssistantState } from '../lib/types';
+
+	interface Props {
+		value: string;
+		optionsOpen: boolean;
+		state: AssistantState;
+		voiceAvailable: boolean;
+		awaitingAnswer: boolean;
+		onToggleOptions: () => void;
+		onSubmit: (text: string) => void;
+		onListen: () => void;
+	}
+
+	let {
+		value = $bindable(''),
+		optionsOpen,
+		state: assistantState,
+		voiceAvailable,
+		awaitingAnswer,
+		onToggleOptions,
+		onSubmit,
+		onListen,
+	}: Props = $props();
+
+	let inputEl = $state<HTMLInputElement | null>(null);
+
+	export function focus(): void {
+		inputEl?.focus();
+	}
+
+	const isListening = $derived(assistantState === 'listening');
+
+	function handleSubmit(event: SubmitEvent): void {
+		event.preventDefault();
+		const text = value.trim();
+		if (!text) return;
+		value = '';
+		onSubmit(text);
+	}
+</script>
+
+<form
+	onsubmit={handleSubmit}
+	class={`border-retro-border bg-card flex w-full items-stretch border-2 shadow-[5px_5px_0_var(--shadow-color)] transition-all duration-200 ${
+		optionsOpen ? 'rounded-b-xl rounded-t-none' : 'rounded-xl'
+	}`}
+>
+	<!-- Hamburger Menu Segment -->
+	<button
+		type="button"
+		onclick={onToggleOptions}
+		aria-label={optionsOpen ? 'Close options' : 'Open options and settings'}
+		aria-expanded={optionsOpen}
+		title={optionsOpen ? 'Close Options (Esc)' : 'Options & Settings'}
+		class={`border-retro-border flex w-14 shrink-0 cursor-pointer items-center justify-center border-r-2 transition-colors duration-150 ${
+			optionsOpen
+				? 'bg-retro-blue/40 hover:bg-retro-blue/55'
+				: 'bg-(--button-bg) hover:bg-(--button-hover)'
+		}`}
+	>
+		<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+			{#if optionsOpen}
+				<path d="M6 6L18 18M18 6L6 18" />
+			{:else}
+				<path d="M4 7h16M4 12h16M4 17h16" />
+			{/if}
+		</svg>
+	</button>
+
+	<!-- Text Input Segment -->
+	<input
+		bind:this={inputEl}
+		bind:value
+		type="text"
+		autocomplete="off"
+		placeholder={awaitingAnswer ? 'Type your answer...' : 'Text here'}
+		class="text-text-main placeholder:text-text-muted min-w-0 flex-1 bg-(--input-bg) px-4 py-3.5 text-sm outline-none sm:text-base"
+	/>
+
+	<!-- Microphone Segment -->
+	<button
+		type="button"
+		onclick={onListen}
+		disabled={!voiceAvailable || isListening}
+		aria-label={isListening ? 'Listening' : 'Push to talk'}
+		title={voiceAvailable ? (isListening ? 'Listening...' : 'Push to talk') : 'Voice capture unavailable'}
+		class={`border-retro-border flex w-14 shrink-0 cursor-pointer items-center justify-center border-l-2 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
+			isListening
+				? 'bg-retro-red/50 animate-pulse'
+				: 'bg-(--button-bg) hover:bg-(--button-hover)'
+		}`}
+	>
+		<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+			<rect x="9" y="3" width="6" height="11" rx="3" />
+			<path d="M5 11a7 7 0 0 0 14 0" />
+			<path d="M12 18v3" />
+			<path d="M9 21h6" />
+		</svg>
+	</button>
+
+	<!-- Enter / Send Segment -->
+	<button
+		type="submit"
+		disabled={!value.trim()}
+		aria-label="Send message"
+		title="Send (Enter)"
+		class="border-retro-border flex w-14 shrink-0 cursor-pointer items-center justify-center border-l-2 bg-(--button-bg) transition-colors duration-150 hover:bg-retro-green/40 disabled:cursor-not-allowed disabled:opacity-45"
+	>
+		<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+			<path d="M19 6v6a2 2 0 0 1-2 2H6" />
+			<path d="M10 10l-4 4 4 4" />
+		</svg>
+	</button>
+</form>

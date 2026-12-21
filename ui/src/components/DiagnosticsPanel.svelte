@@ -45,58 +45,49 @@
 	});
 </script>
 
-<div class="space-y-5">
-	<!-- Top Scoreboard -->
-	<section class="retro-panel flex flex-wrap items-center justify-between gap-4">
-		<div>
-			<h2 class="text-base uppercase tracking-wider">SYSTEM DIAGNOSTICS</h2>
-			<p class="text-xs">Live read-only checks for audio, models, LLM, and all 13 tools.</p>
-		</div>
-
-		<button type="button" class="retro-btn-sm py-2" disabled={loading} onclick={runChecks}>
-			{loading ? 'SCANNING...' : 'RE-RUN CHECKS'}
+<div class="space-y-6">
+	<div class="border-retro-border flex flex-wrap items-center justify-between gap-2 border-b-2 pb-2">
+		<h2 class="text-lg tracking-wide">System Status</h2>
+		<button type="button" class="retro-btn-sm" disabled={loading} onclick={runChecks}>
+			{loading ? 'SCANNING...' : 'RE-RUN'}
 		</button>
-	</section>
+	</div>
 
 	{#if error}
-		<div class="retro-panel bg-retro-red/25 text-xs">
+		<div class="border-retro-border bg-retro-red/25 rounded-xl border-2 p-3 text-xs">
 			<span class="font-bold">[ERROR]</span> {error}
 		</div>
 	{:else if report}
-		<!-- Score Counters -->
-		<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-			<div class="retro-panel bg-retro-green/25 py-3 text-center">
-				<div class="text-2xl font-bold">{report.summary.ok}</div>
-				<div class="text-xs font-bold uppercase tracking-wider">OK</div>
+		<div class="grid grid-cols-4 gap-2.5">
+			<div class="border-retro-border bg-retro-green/25 rounded-lg border-2 py-2 text-center">
+				<div class="text-lg font-bold">{report.summary.ok}</div>
+				<div class="text-[10px] font-bold uppercase">OK</div>
 			</div>
-			<div class="retro-panel bg-retro-yellow/30 py-3 text-center">
-				<div class="text-2xl font-bold">{report.summary.warn}</div>
-				<div class="text-xs font-bold uppercase tracking-wider">WARN</div>
+			<div class="border-retro-border bg-retro-yellow/30 rounded-lg border-2 py-2 text-center">
+				<div class="text-lg font-bold">{report.summary.warn}</div>
+				<div class="text-[10px] font-bold uppercase">WARN</div>
 			</div>
-			<div class="retro-panel bg-retro-red/30 py-3 text-center">
-				<div class="text-2xl font-bold">{report.summary.fail}</div>
-				<div class="text-xs font-bold uppercase tracking-wider">FAIL</div>
+			<div class="border-retro-border bg-retro-red/30 rounded-lg border-2 py-2 text-center">
+				<div class="text-lg font-bold">{report.summary.fail}</div>
+				<div class="text-[10px] font-bold uppercase">FAIL</div>
 			</div>
-			<div class="retro-panel bg-secondary py-3 text-center">
-				<div class="text-2xl font-bold">{report.summary.off}</div>
-				<div class="text-xs font-bold uppercase tracking-wider">OFF</div>
+			<div class="border-retro-border bg-secondary rounded-lg border-2 py-2 text-center">
+				<div class="text-lg font-bold">{report.summary.off}</div>
+				<div class="text-[10px] font-bold uppercase">OFF</div>
 			</div>
 		</div>
 
-		<!-- Grouped Check Cards -->
 		{#each grouped as group}
-			<section class="retro-card">
-				<h3 class="border-retro-border mb-3 border-b-2 pb-2 text-sm uppercase tracking-wider">
-					// {group.title}
-				</h3>
-				<div class="divide-retro-border/50 divide-y">
+			<section class="space-y-1.5">
+				<h3 class="text-xs uppercase tracking-wider text-text-muted">// {group.title}</h3>
+				<div class="border-retro-border divide-retro-border/50 divide-y rounded-lg border-2 bg-primary/50 px-3">
 					{#each group.items as item}
-						<div class="flex flex-col gap-1.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-							<div class="flex items-center gap-3">
-								<span class={`retro-badge w-16 justify-center ${BADGE_STYLE[item.status]}`}>
+						<div class="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:justify-between">
+							<div class="flex items-center gap-2.5">
+								<span class={`retro-badge w-14 justify-center text-[10px] ${BADGE_STYLE[item.status]}`}>
 									{item.status}
 								</span>
-								<span class="text-text-main text-sm font-bold">{item.name}</span>
+								<span class="text-text-main text-xs font-bold">{item.name}</span>
 							</div>
 							<span class="text-text-sub break-all text-xs sm:text-right">{item.detail}</span>
 						</div>
@@ -105,6 +96,6 @@
 			</section>
 		{/each}
 	{:else}
-		<div class="retro-panel text-center text-sm">RUNNING DIAGNOSTIC SCAN...</div>
+		<div class="py-10 text-center text-sm text-text-muted">Running diagnostic scan...</div>
 	{/if}
 </div>

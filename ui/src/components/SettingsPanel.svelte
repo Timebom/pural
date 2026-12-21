@@ -105,8 +105,8 @@
 			cfg = res.config;
 			configPath = res.path;
 			saveMessage = res.llm_problem
-				? `Saved to ${res.path} (LLM warning: ${res.llm_problem})`
-				: `Saved & reloaded (${res.path})`;
+				? `Saved (LLM warning: ${res.llm_problem})`
+				: 'Saved & reloaded';
 		} catch (e) {
 			saveError = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -120,24 +120,21 @@
 </script>
 
 {#if loading}
-	<div class="retro-panel text-center text-sm">LOADING CONFIG...</div>
+	<div class="py-10 text-center text-sm text-text-muted">Loading settings...</div>
 {:else if loadError || !cfg}
-	<div class="retro-panel border-retro-red bg-retro-red/20 space-y-3">
+	<div class="border-retro-border bg-retro-red/20 space-y-3 rounded-xl border-2 p-4">
 		<p class="text-text-main text-sm font-bold">[ERROR] {loadError ?? 'Config unavailable'}</p>
 		<button type="button" class="retro-btn-sm" onclick={loadAll}>RETRY</button>
 	</div>
 {:else}
-	<form class="space-y-2" onsubmit={handleSave}>
-		<!-- LLM Backend & Model Selection -->
-		<section class="retro-card">
-			<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<h2 class="text-base uppercase tracking-wider">01 // LOCAL LLM ENGINE</h2>
-					<p class="text-xs">Mode A runs deterministic rules only. Mode B hooks into Ollama or LM Studio.</p>
-				</div>
+	<form class="space-y-7" onsubmit={handleSave}>
+		<!-- 1. LLM Setting -->
+		<section class="space-y-4">
+			<div class="border-retro-border flex flex-wrap items-center justify-between gap-2 border-b-2 pb-2">
+				<h2 class="text-lg tracking-wide">LLM Setting</h2>
 				<label class="retro-btn-sm flex items-center gap-2">
-					<input type="checkbox" bind:checked={cfg.llm.enabled} class="accent-retro-blue" />
-					<span>{cfg.llm.enabled ? 'MODE B: ON' : 'MODE A: RULES ONLY'}</span>
+					<input type="checkbox" bind:checked={cfg.llm.enabled} />
+					<span>{cfg.llm.enabled ? 'MODE B: LLM ON' : 'MODE A: RULES ONLY'}</span>
 				</label>
 			</div>
 
@@ -150,14 +147,14 @@
 							class={`retro-btn-sm flex-1 py-2 ${cfg.llm.backend === 'ollama' ? 'bg-retro-blue/45' : ''}`}
 							onclick={() => selectBackend('ollama')}
 						>
-							OLLAMA (:11434)
+							OLLAMA
 						</button>
 						<button
 							type="button"
 							class={`retro-btn-sm flex-1 py-2 ${cfg.llm.backend === 'lmstudio' ? 'bg-retro-purple/45' : ''}`}
 							onclick={() => selectBackend('lmstudio')}
 						>
-							LM STUDIO (:1234)
+							LM STUDIO
 						</button>
 					</div>
 				</div>
@@ -181,7 +178,7 @@
 
 				<div class="sm:col-span-2">
 					<label class="mb-1.5 block text-xs font-bold uppercase text-text-sub" for="llm-model-select">
-						Detected Model ID ({cfg.llm.backend})
+						Model ({cfg.llm.backend})
 					</label>
 					<div class="grid gap-2 sm:grid-cols-2">
 						<select
@@ -194,7 +191,7 @@
 							}}
 						>
 							{#if cfg.llm.backend === 'lmstudio'}
-								<option value="">Auto-detect loaded LM Studio model</option>
+								<option value="">Auto-detect loaded model</option>
 							{/if}
 							{#each models as m}
 								<option value={m}>{m}</option>
@@ -208,23 +205,19 @@
 							type="text"
 							class="retro-input"
 							bind:value={cfg.llm.model}
-							placeholder={cfg.llm.backend === 'lmstudio' ? 'Leave blank for auto-detect' : 'e.g. llama3.2'}
+							placeholder={cfg.llm.backend === 'lmstudio' ? 'Blank = auto-detect' : 'e.g. llama3.2'}
 						/>
 					</div>
 					{#if modelsError}
-						<p class="mt-1.5 text-xs text-text-muted">
-							[OFFLINE] {modelsError}
-						</p>
+						<p class="mt-1 text-xs text-text-muted">[OFFLINE] {modelsError}</p>
 					{:else if models.length > 0}
-						<p class="mt-1.5 text-xs text-text-muted">
-							Found {models.length} model(s) on {cfg.llm.host}.
-						</p>
+						<p class="mt-1 text-xs text-text-muted">Detected {models.length} model(s) on {cfg.llm.host}.</p>
 					{/if}
 				</div>
 
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="llm-temp">
-						Temperature (0 = strict routing)
+						Temperature
 					</label>
 					<input
 						id="llm-temp"
@@ -239,7 +232,7 @@
 
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="llm-hist">
-						Chat History Turns
+						History Turns
 					</label>
 					<input
 						id="llm-hist"
@@ -254,15 +247,14 @@
 			</div>
 		</section>
 
-		<!-- Audio & Wake Word -->
-		<section class="retro-card">
-			<h2 class="mb-1 text-base uppercase tracking-wider">02 // AUDIO & VOICE</h2>
-			<p class="mb-4 text-xs">Select microphone input and tune VAD / wake word thresholds.</p>
+		<!-- 2. Audio & Voice -->
+		<section class="space-y-4">
+			<h2 class="border-retro-border border-b-2 pb-2 text-lg tracking-wide">Audio &amp; Voice</h2>
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="sm:col-span-2">
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="mic-select">
-						Microphone Input Device
+						Microphone Input
 					</label>
 					<select
 						id="mic-select"
@@ -310,7 +302,7 @@
 
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="cmd-silence">
-						Command Silence (sec)
+						Command Silence (s)
 					</label>
 					<input
 						id="cmd-silence"
@@ -325,7 +317,7 @@
 
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="ans-silence">
-						Answer Silence (sec)
+						Answer Silence (s)
 					</label>
 					<input
 						id="ans-silence"
@@ -340,16 +332,13 @@
 			</div>
 		</section>
 
-		<!-- Tools & Privacy -->
-		<section class="retro-card">
-			<div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<h2 class="text-base uppercase tracking-wider">03 // TOOLS & PRIVACY</h2>
-					<p class="text-xs">Online tools (weather + web search) can be switched off completely.</p>
-				</div>
+		<!-- 3. Tools & Privacy -->
+		<section class="space-y-4">
+			<div class="border-retro-border flex flex-wrap items-center justify-between gap-2 border-b-2 pb-2">
+				<h2 class="text-lg tracking-wide">Tools &amp; Privacy</h2>
 				<label class="retro-btn-sm flex items-center gap-2">
 					<input type="checkbox" bind:checked={cfg.tools.online} />
-					<span>{cfg.tools.online ? 'ONLINE TOOLS: ON' : 'OFFLINE ONLY'}</span>
+					<span>{cfg.tools.online ? 'ONLINE: ON' : 'OFFLINE ONLY'}</span>
 				</label>
 			</div>
 
@@ -363,17 +352,17 @@
 						type="text"
 						class="retro-input"
 						bind:value={cfg.tools.weather.default_location}
-						placeholder="Empty = ask every time"
+						placeholder="Blank = ask each time"
 					/>
 				</div>
 
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="search-backend">
-						Search Engine Backend
+						Search Backend
 					</label>
 					<select id="search-backend" class="retro-input" bind:value={cfg.tools.search.backend}>
-						<option value="duckduckgo">duckduckgo (single engine — private)</option>
-						<option value="auto">auto (multi-engine fallback)</option>
+						<option value="duckduckgo">duckduckgo (private)</option>
+						<option value="auto">auto (multi-engine)</option>
 					</select>
 				</div>
 
@@ -386,39 +375,39 @@
 
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="cal-path">
-						Calendar (.ics file or folder)
+						Calendar Path (.ics)
 					</label>
 					<input id="cal-path" type="text" class="retro-input" bind:value={cfg.tools.calendar.path} />
 				</div>
 
-				<div class="sm:col-span-2 flex flex-wrap gap-3 pt-1">
+				<div class="sm:col-span-2 flex flex-wrap gap-3">
 					<label class="retro-btn-sm flex items-center gap-2">
 						<input type="checkbox" bind:checked={cfg.tools.power.enabled} />
-						<span>POWER COMMANDS: {cfg.tools.power.enabled ? 'ON' : 'OFF'}</span>
+						<span>POWER: {cfg.tools.power.enabled ? 'ON' : 'OFF'}</span>
 					</label>
 					<label class="retro-btn-sm flex items-center gap-2">
 						<input type="checkbox" bind:checked={cfg.tools.power.dry_run} />
-						<span>POWER DRY-RUN: {cfg.tools.power.dry_run ? 'ON (SAFE)' : 'OFF (REAL)'}</span>
+						<span>DRY-RUN: {cfg.tools.power.dry_run ? 'ON' : 'OFF'}</span>
 					</label>
 				</div>
 			</div>
 		</section>
 
-		<!-- Save Footer -->
-		<div class="retro-panel flex flex-wrap items-center justify-between gap-3">
-			<div class="text-xs">
+		<!-- Save Row -->
+		<div class="border-retro-border flex flex-wrap items-center justify-between gap-3 border-t-2 pt-4">
+			<div class="min-w-0 flex-1 text-xs">
 				{#if saveError}
 					<span class="font-bold text-text-main">[ERROR] {saveError}</span>
 				{:else if saveMessage}
 					<span class="font-bold text-text-main">[OK] {saveMessage}</span>
 				{:else}
-					<span class="text-text-muted">File: {configPath}</span>
+					<span class="text-text-muted break-all">{configPath}</span>
 				{/if}
 			</div>
 
 			<button
 				type="submit"
-				class="retro-btn bg-retro-green/40 hover:bg-retro-green/55 px-6 py-2.5 text-sm"
+				class="retro-btn bg-retro-green/40 hover:bg-retro-green/55 px-5 py-2 text-sm"
 				disabled={saving}
 			>
 				{saving ? 'SAVING...' : 'SAVE & RELOAD'}

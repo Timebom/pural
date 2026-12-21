@@ -1,91 +1,248 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import AssistantPanel from './components/AssistantPanel.svelte';
-	import DiagnosticsPanel from './components/DiagnosticsPanel.svelte';
-	import SettingsPanel from './components/SettingsPanel.svelte';
+	import CommandBar from './components/CommandBar.svelte';
+	import OptionsDrawer from './components/OptionsDrawer.svelte';
 	import { assistantStore } from './lib/store.svelte';
+	import type { AssistantState } from './lib/types';
 
-	type Tab = 'console' | 'config' | 'status';
+	let input = $state('');
+	let optionsOpen = $state(false);
+	let optionsTab = $state<'settings' | 'status'>('settings');
+	let logContainer = $state<HTMLElement | null>(null);
+	let commandBar = $state<{ focus: () => void } | null>(null);
 
-	let activeTab = $state<Tab>('console');
+	const hasMessages = $derived(assistantStore.history.length > 0);
+	const isActive = $derived(assistantStore.state !== 'idle');
+
+	const STATE_LABELS: Record<AssistantState, { text: string; bar: string }> = {
+		idle: { text: '', bar: 'bg-retro-green' },
+		listening: { text: 'Listening...', bar: 'bg-retro-red' },
+		transcribing: { text: 'Transcribing...', bar: 'bg-retro-blue' },
+		thinking: { text: 'Thinking...', bar: 'bg-retro-yellow' },
+		speaking: { text: 'Speaking...', bar: 'bg-retro-purple' },
+	};
+
+	const activeMeta = $derived(STATE_LABELS[assistantStore.state]);
+
+	$effect(() => {
+		assistantStore.history.length;
+		if (logContainer) {
+			logContainer.scrollTop = logContainer.scrollHeight;
+		}
+	});
+
+	function handleKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && optionsOpen) {
+			optionsOpen = false;
+			commandBar?.focus();
+		}
+	}
 
 	onMount(() => {
 		assistantStore.connect();
+		window.addEventListener('keydown', handleKeydown);
 	});
 
 	onDestroy(() => {
 		assistantStore.disconnect();
+		if (typeof window !== 'undefined') {
+			window.removeEventListener('keydown', handleKeydown);
+		}
 	});
 
-	const connBadge = $derived(
-		assistantStore.connection === 'open'
-			? { label: 'ONLINE', cls: 'bg-retro-green/45' }
-			: assistantStore.connection === 'connecting'
-				? { label: 'SYNCING', cls: 'bg-retro-yellow/45' }
-				: { label: 'OFFLINE', cls: 'bg-retro-red/45' },
-	);
+	async function handleSend(text: string): Promise<void> {
+		if (optionsOpen) {
+			optionsOpen = false;
+		}
+		await assistantStore.sendChat(text, !assistantStore.muted);
+	}
+
+	async function handleListen(): Promise<void> {
+		if (optionsOpen) {
+			optionsOpen = false;
+		}
+		await assistantStore.triggerListen();
+	}
+
+	function openSettingsFromBanner(): void {
+		optionsTab = 'settings';
+		optionsOpen = true;
+	}
 </script>
 
-<div class="mx-auto flex min-h-screen max-w-4xl flex-col px-4 py-6 sm:px-6">
-	<!-- Retro Arcade Header -->
-	<header class="retro-panel mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-		<div class="flex items-center gap-3">
-			<div class="border-retro-border bg-retro-blue/40 flex h-10 w-10 items-center justify-center rounded-lg border-2 text-lg font-bold shadow-[2px_2px_0_var(--shadow-color)]">
-				P
+<div class="mx-auto flex h-screen max-w-3xl flex-col px-4 py-5 sm:px-6">
+	{#if !hasMessages && !optionsOpen}
+		<!-- INITIAL PAGE (matches Sketch 2: clean centered title + unified command bar) -->
+		<main class="my-auto flex flex-col items-center gap-7 pb-12">
+			<div class="flex flex-col items-center gap-2 text-center">
+				<h1 class="text-4xl font-bold tracking-wider sm:text-5xl">Pural</h1>
+
+				{#if isActive}
+					<div class="flex items-center gap-2">
+						<div class="flex h-4 items-end gap-0.5" aria-hidden="true">
+							{#each [0, 1, 2, 3, 4] as idx}
+								<span
+									class={`retro-bar h-3.5 w-1 rounded-xs ${activeMeta.bar}`}
+									style={`animation-delay: ${idx * 100}ms`}
+								></span>
+							{/each}
+						</div>
+						<span class="text-text-sub text-xs font-bold uppercase tracking-wider">
+							{activeMeta.text}
+						</span>
+					</div>
+				{:else if assistantStore.connection !== 'open'}
+					<span class="text-text-muted text-xs uppercase tracking-wider">
+						{assistantStore.connection === 'connecting' ? 'Connecting...' : 'Offline — reconnecting...'}
+					</span>
+				{/if}
 			</div>
-			<div>
-				<div class="flex items-center gap-2">
-					<h1 class="text-lg tracking-wider">PURAL</h1>
-					<span class={`retro-badge ${connBadge.cls}`}>{connBadge.label}</span>
+
+			<div class="w-full max-w-2xl">
+				<CommandBar
+					bind:this={commandBar}
+					bind:value={input}
+					{optionsOpen}
+					state={assistantStore.state}
+					voiceAvailable={assistantStore.voiceAvailable}
+					awaitingAnswer={assistantStore.awaitingAnswer}
+					onToggleOptions={() => (optionsOpen = !optionsOpen)}
+					onSubmit={handleSend}
+					onListen={handleListen}
+				/>
+			</div>
+
+			{#if assistantStore.llmProblem}
+				<button
+					type="button"
+					onclick={openSettingsFromBanner}
+					class="border-retro-border bg-retro-yellow/25 hover:bg-retro-yellow/40 cursor-pointer rounded-lg border-2 px-3 py-1.5 text-xs transition-colors"
+				>
+					Mode A (rules only) · {assistantStore.llmProblem}
+				</button>
+			{/if}
+
+			{#if assistantStore.lastError}
+				<div class="border-retro-border bg-retro-red/25 flex items-center gap-3 rounded-lg border-2 px-3 py-1.5 text-xs">
+					<span>{assistantStore.lastError}</span>
+					<button type="button" class="font-bold underline cursor-pointer" onclick={() => assistantStore.clearError()}>
+						dismiss
+					</button>
 				</div>
-				<p class="text-[11px] uppercase tracking-wider">Local Voice Assistant // 127.0.0.1</p>
+			{/if}
+		</main>
+	{:else if optionsOpen}
+		<!-- OPTIONS / SETTINGS PAGE (matches Sketch 3: panel fused directly above bottom command bar) -->
+		<div class="flex min-h-0 flex-1 flex-col justify-end pt-2">
+			<div class="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col justify-end">
+				<OptionsDrawer
+					bind:activeTab={optionsTab}
+					onClose={() => (optionsOpen = false)}
+				/>
+				<CommandBar
+					bind:this={commandBar}
+					bind:value={input}
+					{optionsOpen}
+					state={assistantStore.state}
+					voiceAvailable={assistantStore.voiceAvailable}
+					awaitingAnswer={assistantStore.awaitingAnswer}
+					onToggleOptions={() => (optionsOpen = !optionsOpen)}
+					onSubmit={handleSend}
+					onListen={handleListen}
+				/>
 			</div>
 		</div>
+	{:else}
+		<!-- CONVERSATION PAGE (matches Sketch 1: centered "Pural", right/left bubbles, bottom bar) -->
+		<header class="mb-3 flex shrink-0 flex-col items-center gap-1.5 text-center">
+			<h1 class="text-2xl font-bold tracking-wider sm:text-3xl">Pural</h1>
 
-		<nav class="flex flex-wrap items-center gap-2" aria-label="Primary">
-			<button
-				type="button"
-				class={`retro-btn-sm ${activeTab === 'console' ? 'bg-retro-blue/45' : ''}`}
-				onclick={() => (activeTab = 'console')}
-			>
-				CONSOLE
-			</button>
-			<button
-				type="button"
-				class={`retro-btn-sm ${activeTab === 'config' ? 'bg-retro-purple/45' : ''}`}
-				onclick={() => (activeTab = 'config')}
-			>
-				CONFIG
-			</button>
-			<button
-				type="button"
-				class={`retro-btn-sm ${activeTab === 'status' ? 'bg-retro-green/45' : ''}`}
-				onclick={() => (activeTab = 'status')}
-			>
-				STATUS
-			</button>
-			<button
-				type="button"
-				class="retro-btn-sm ml-1"
-				onclick={() => assistantStore.toggleTheme()}
-				title="Toggle Light / Dark retro palette"
-			>
-				{assistantStore.theme === 'dark' ? 'LIGHT' : 'DARK'}
-			</button>
-		</nav>
-	</header>
+			<div class="flex min-h-5 flex-wrap items-center justify-center gap-2">
+				{#if isActive}
+					<div class="flex items-center gap-1.5">
+						<div class="flex h-3.5 items-end gap-0.5" aria-hidden="true">
+							{#each [0, 1, 2, 3, 4] as idx}
+								<span
+									class={`retro-bar h-3 w-1 rounded-xs ${activeMeta.bar}`}
+									style={`animation-delay: ${idx * 100}ms`}
+								></span>
+							{/each}
+						</div>
+						<span class="text-text-sub text-xs font-bold uppercase tracking-wider">
+							{activeMeta.text}
+						</span>
+					</div>
+				{:else if assistantStore.connection !== 'open'}
+					<span class="retro-badge bg-retro-red/35 text-[10px]">
+						{assistantStore.connection === 'connecting' ? 'SYNCING' : 'OFFLINE'}
+					</span>
+				{/if}
 
-	<main class="flex-1">
-		{#if activeTab === 'console'}
-			<AssistantPanel onOpenSettings={() => (activeTab = 'config')} />
-		{:else if activeTab === 'config'}
-			<SettingsPanel />
-		{:else}
-			<DiagnosticsPanel />
-		{/if}
-	</main>
+				{#if assistantStore.awaitingAnswer}
+					<span class="retro-badge bg-retro-yellow/40 text-[10px]">AWAITING ANSWER</span>
+					<button
+						type="button"
+						class="retro-btn-sm py-0.5 text-[10px]"
+						onclick={() => assistantStore.cancel()}
+					>
+						CANCEL
+					</button>
+				{/if}
 
-	<footer class="text-text-muted mt-6 text-center text-[11px] uppercase tracking-wider">
-		PURAL LOCAL-FIRST ENGINE // ZERO CLOUD CORE // SVELTE 5 + PYTHON
-	</footer>
+				{#if assistantStore.muted}
+					<span class="retro-badge bg-tertiary text-text-muted text-[10px]">MUTED</span>
+				{/if}
+			</div>
+
+			{#if assistantStore.lastError}
+				<div class="border-retro-border bg-retro-red/25 mt-1 flex items-center gap-3 rounded-lg border-2 px-3 py-1 text-xs">
+					<span>{assistantStore.lastError}</span>
+					<button type="button" class="cursor-pointer font-bold underline" onclick={() => assistantStore.clearError()}>
+						dismiss
+					</button>
+				</div>
+			{/if}
+		</header>
+
+		<main
+			bind:this={logContainer}
+			class="mx-auto mb-4 flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-1 py-2"
+		>
+			{#each assistantStore.history as item, i (item.timestamp + '-' + i)}
+				{#if item.type === 'user'}
+					<div class="flex justify-end">
+						<div class="border-retro-border bg-secondary max-w-[82%] rounded-2xl border-2 px-5 py-2.5 shadow-[3px_3px_0_var(--shadow-color)]">
+							<p class="text-text-main text-sm sm:text-base">{item.text}</p>
+						</div>
+					</div>
+				{:else if item.type === 'announcement'}
+					<div class="flex justify-center">
+						<div class="border-retro-border bg-retro-yellow/35 max-w-[88%] rounded-2xl border-2 px-5 py-2.5 text-center shadow-[3px_3px_0_var(--shadow-color)]">
+							<p class="text-text-main text-sm font-bold">{item.text}</p>
+						</div>
+					</div>
+				{:else}
+					<div class="flex justify-start">
+						<div class="border-retro-border bg-card max-w-[82%] rounded-2xl border-2 px-5 py-2.5 shadow-[3px_3px_0_var(--shadow-color)]">
+							<p class="text-text-main text-sm sm:text-base">{item.text}</p>
+						</div>
+					</div>
+				{/if}
+			{/each}
+		</main>
+
+		<footer class="mx-auto w-full max-w-2xl shrink-0">
+			<CommandBar
+				bind:this={commandBar}
+				bind:value={input}
+				{optionsOpen}
+				state={assistantStore.state}
+				voiceAvailable={assistantStore.voiceAvailable}
+				awaitingAnswer={assistantStore.awaitingAnswer}
+				onToggleOptions={() => (optionsOpen = !optionsOpen)}
+				onSubmit={handleSend}
+				onListen={handleListen}
+			/>
+		</footer>
+	{/if}
 </div>
