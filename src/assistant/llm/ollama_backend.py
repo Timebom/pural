@@ -46,6 +46,14 @@ class OllamaBackend:
             return f"can't reach Ollama at {self._host}. Is it running?"
         return None
 
+    def list_models(self) -> list[str]:
+        """Return locally installed Ollama model names. Raises LLMError if unreachable."""
+        try:
+            response = self._client.list()
+        except (ResponseError, *_UNREACHABLE) as e:
+            raise LLMError(str(e)) from e
+        return [m.model for m in response.models if m.model]
+
     def chat(
         self,
         messages: list[Message],

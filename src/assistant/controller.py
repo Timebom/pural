@@ -1,0 +1,215 @@
+import logging
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Literal
+
+from assistant.announcer import Announcer, AudioGate
+from assistant.config import Settings
+from assistant.core.conversation import Conversation, Reply
+from assistant.core.rules import build_default_engine
+from assistant.interfaces import IntentEngine
+from assistant.runtime import ToolRuntime, build_runtime
+from assistant.speaker import Speaker
+
+log = logging.getLogger(__name__)
+
+AssistantState = Literal["idle", "listening", "transcribing", "thinking", "speaking"]
+EventKind = Literal["state", "user", "assistant", "announcement", "error"]
+
+
+@dataclass(frozen=True)
+class AssistantEvent:
+    """Structured event emitted by AssistantController for CLI or Web UI subscribers."""
+
+    kind: EventKind
+    text: str = ""
+    state: AssistantState | None = None
+    awaiting_answer: bool = False
+    timestamp: float = field(default_factory=time.time)
+
+
+EventListener = Callable[[AssistantEvent], None]
+
+
+def _build_engine(cfg: Settings, rules: IntentEngine) -> tuple[IntentEngine, str | None]:
+    """Build the intent engine from settings. Returns (engine, llm_problem_or_None)."""
+    if not cfg.llm.enabled:
+        return rules, None
+    from assistant.core.chain import ChainEngine
+    from assistant.core.llm_engine import LLMEngine
+    from assistant.llm.factory import create_backend
+
+    backend = create_backend(cfg.llm)
+    problem = backend.check()
+    if problem:
+        return rules, problem
+    return ChainEngine(rules, LLMEngine(backend, cfg.llm.history_turns)), None
+
+
+class AssistantController:
+    """UI-agnostic session controller shared by the CLI and Web/Desktop UI.
+
+    Owns Conversation, ToolRuntime, AudioGate/Announcer, optional Speaker, and emits
+    structured AssistantEvents whenever state, turns, or background announcements happen."""
+
+    def __init__(
+        self,
+        cfg: Settings,
+        speaker: Speaker | None = None,
+        engine: IntentEngine | None = None,
+        command_engine: IntentEngine | None = None,
+        runtime_factory: Callable[[Callable[[str], None], Settings], ToolRuntime] | None = None,
+    ) -> None:
+        self._cfg = cfg
+        self._speaker = speaker
+        self._state: AssistantState = "idle"
+        self._state_lock = threading.Lock()
+        self._turn_lock = threading.Lock()
+        self._listeners_lock = threading.Lock()
+        self._listeners: list[EventListener] = []
+        self._closed = False
+
+        self._announcer = Announcer()
+        self._gate = AudioGate(self._speak_announcement, self._announcer)
+
+        rules = command_engine or build_default_engine()
+        if engine is None:
+            engine, self._llm_problem = _build_engine(cfg, rules)
+        else:
+            self._llm_problem = None
+
+        if runtime_factory is not None:
+            self._runtime = runtime_factory(self._gate.deliver, cfg)
+        else:
+            self._runtime = build_runtime(self._gate.deliver, cfg.tools)
+
+        self._conversation = Conversation(engine, self._runtime.dispatcher, command_engine=rules)
+
+    @property
+    def cfg(self) -> Settings:
+        return self._cfg
+
+    @property
+    def state(self) -> AssistantState:
+        with self._state_lock:
+            return self._state
+
+    @property
+    def llm_problem(self) -> str | None:
+        return self._llm_problem
+
+    @property
+    def runtime(self) -> ToolRuntime:
+        return self._runtime
+
+    @property
+    def muted(self) -> bool:
+        return self._speaker.muted if self._speaker is not None else True
+
+    def set_muted(self, muted: bool) -> None:
+        if self._speaker is not None:
+            self._speaker.muted = muted
+
+    def subscribe(self, listener: EventListener) -> Callable[[], None]:
+        """Register an event listener. Returns an unsubscribe callable."""
+        with self._listeners_lock:
+            self._listeners.append(listener)
+
+        def unsubscribe() -> None:
+            with self._listeners_lock:
+                if listener in self._listeners:
+                    self._listeners.remove(listener)
+
+        return unsubscribe
+
+    def _emit(self, event: AssistantEvent) -> None:
+        with self._listeners_lock:
+            listeners = list(self._listeners)
+        for listener in listeners:
+            try:
+                listener(event)
+            except Exception:
+                log.exception("assistant event listener failed")
+
+    def set_state(self, state: AssistantState) -> None:
+        with self._state_lock:
+            if self._state == state:
+                return
+            self._state = state
+        self._emit(AssistantEvent(kind="state", state=state))
+
+    def _speak(self, text: str) -> None:
+        if self._speaker is None or self._speaker.muted or not text.strip():
+            self.set_state("idle")
+            return
+        self.set_state("speaking")
+        try:
+            self._speaker.say(text)
+        finally:
+            self.set_state("idle")
+
+    def _speak_announcement(self, message: str) -> None:
+        self._emit(AssistantEvent(kind="announcement", text=message))
+        self._speak(message)
+
+    def pending_announcements(self) -> bool:
+        return self._announcer.pending()
+
+    def flush_announcements(self) -> list[str]:
+        """Deliver every queued background announcement in order."""
+        messages = self._announcer.drain()
+        for message in messages:
+            self._speak_announcement(message)
+        return messages
+
+    @contextmanager
+    def recording(self) -> Iterator[None]:
+        """Hold the AudioGate while the mic stream is open so announcements queue safely."""
+        with self._gate.recording():
+            yield
+
+    def handle_text(self, text: str, *, speak: bool = True) -> Reply:
+        """Process one user utterance, emit events, speak the reply, and run any after-hook."""
+        with self._turn_lock:
+            self._emit(AssistantEvent(kind="user", text=text))
+            self.set_state("thinking")
+            try:
+                reply = self._conversation.respond(text)
+            except Exception as e:
+                log.exception("conversation failed for %r", text)
+                self.set_state("idle")
+                self._emit(AssistantEvent(kind="error", text=str(e)))
+                return Reply("Sorry, something went wrong.")
+
+            self._emit(
+                AssistantEvent(
+                    kind="assistant",
+                    text=reply.text,
+                    awaiting_answer=reply.awaiting_answer,
+                )
+            )
+            if speak:
+                self._speak(reply.text)
+            else:
+                self.set_state("idle")
+
+            if reply.after is not None:
+                reply.after()
+            return reply
+
+    def cancel(self) -> None:
+        self._conversation.cancel()
+        self.set_state("idle")
+
+    def close(self) -> list[str]:
+        """Stop timers and reminder threads cleanly. Returns any unspoken queued announcements."""
+        if self._closed:
+            return []
+        self._closed = True
+        self._conversation.cancel()
+        self._runtime.close()
+        self.set_state("idle")
+        return self._announcer.drain()

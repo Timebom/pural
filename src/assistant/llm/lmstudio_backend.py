@@ -91,29 +91,37 @@ class LMStudioBackend:
     def model(self) -> str:
         return self._model
 
-    def check(self) -> str | None:
+    def list_models(self) -> list[str]:
+        """Return model identifiers exposed by LM Studio's /v1/models endpoint."""
         try:
             response = self._client.get(f"{self._base_url}/models")
-        except _UNREACHABLE:
-            return f"can't reach LM Studio at {self._host}. Is the local server running?"
+        except _UNREACHABLE as e:
+            raise LLMError(f"can't reach LM Studio at {self._host}. Is the local server running?") from e
 
         if response.is_error:
-            return f"LM Studio error ({response.status_code}): {_error_detail(response)}"
+            raise LLMError(f"LM Studio error ({response.status_code}): {_error_detail(response)}")
 
         try:
             body = response.json()
-        except ValueError:
-            return "LM Studio returned an unexpected response from /v1/models."
+        except ValueError as e:
+            raise LLMError("LM Studio returned an unexpected response from /v1/models.") from e
 
         data = body.get("data") if isinstance(body, dict) else None
         if not isinstance(data, list):
-            return "LM Studio returned an unexpected response from /v1/models."
+            raise LLMError("LM Studio returned an unexpected response from /v1/models.")
 
-        models = [
+        return [
             item["id"]
             for item in data
             if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"]
         ]
+
+    def check(self) -> str | None:
+        try:
+            models = self.list_models()
+        except LLMError as e:
+            return str(e)
+
         if not models:
             return "no model loaded in LM Studio. Load a model and start the local server."
 

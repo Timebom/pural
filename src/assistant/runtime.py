@@ -2,6 +2,7 @@ import logging
 import time
 from collections.abc import Callable
 from contextlib import closing
+from dataclasses import dataclass
 from itertools import islice
 
 from assistant.audio import frames
@@ -28,7 +29,23 @@ SETTLE_FRAMES = 3
 log = logging.getLogger(__name__)
 
 
-def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | None = None) -> Dispatcher:
+@dataclass
+class ToolRuntime:
+    """Owns the dispatcher plus long-lived tool services so they can be shut down cleanly."""
+
+    dispatcher: Dispatcher
+    timers: TimerManager
+    reminders: ReminderService
+
+    def close(self) -> None:
+        self.timers.cancel_all()
+        self.reminders.stop()
+
+
+def build_runtime(
+    notify: Callable[[str], None],
+    tools_cfg: ToolsSettings | None = None,
+) -> ToolRuntime:
     cfg = tools_cfg or ToolsSettings()
     d = Dispatcher()
     timers = TimerManager(on_fire=notify)
@@ -79,7 +96,11 @@ def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | N
             return ToolResult(False, "Online tools are turned off in my settings.")
         d.register("get_weather", offline)
         d.register("web_search", offline)
-    return d
+    return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders)
+
+
+def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | None = None) -> Dispatcher:
+    return build_runtime(notify, tools_cfg).dispatcher
 
 
 def _transcribe(clip, stt: STT) -> str:

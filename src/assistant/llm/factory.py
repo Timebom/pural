@@ -14,7 +14,9 @@ def create_backend(cfg: LLMSettings) -> LLMBackend:
             cfg.timeout
         )
     if cfg.backend == "lmstudio":
-        from assistant.llm.lmstudio_backend import LMStudioBackend  # lazy: only if needed.
+        from assistant.llm.lmstudio_backend import (
+            LMStudioBackend,  # lazy: only if needed.
+        )
         return LMStudioBackend(
             cfg.model,
             cfg.host,
@@ -23,3 +25,12 @@ def create_backend(cfg: LLMSettings) -> LLMBackend:
             cfg.timeout,
         )
     raise ValueError(f"Unknown LLM backend: {cfg.backend!r}")
+
+
+def list_available_models(cfg: LLMSettings) -> list[str]:
+    """Query the configured localhost LLM server for its available model IDs."""
+    backend = create_backend(cfg)
+    list_fn = getattr(backend, "list_models", None)
+    if list_fn is None:
+        return []
+    return list_fn()
