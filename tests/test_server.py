@@ -47,7 +47,16 @@ DEVICES = [
 ]
 
 
-def _make_app(tmp_path, *, voice_capture=None, enable_default_voice=False, list_models_fn=None, static_dir=None):
+def _make_app(
+    tmp_path,
+    *,
+    voice_capture=None,
+    wake_runner=None,
+    enable_default_voice=False,
+    list_models_fn=None,
+    static_dir=None,
+    player=None,
+):
     cfg = Settings(
         llm=LLMSettings(enabled=False),
         tools=ToolsSettings(reminders=RemindersSettings(path=tmp_path / "reminders.json")),
@@ -57,7 +66,7 @@ def _make_app(tmp_path, *, voice_capture=None, enable_default_voice=False, list_
 
     def controller_factory(settings: Settings) -> AssistantController:
         tts = _FakeTTS()
-        speaker = Speaker(tts, player=lambda s, r: None)
+        speaker = Speaker(tts, player=player or (lambda s, r: None))
 
         def runtime_factory(notify, s):
             notify_holder.append(notify)
@@ -90,6 +99,7 @@ def _make_app(tmp_path, *, voice_capture=None, enable_default_voice=False, list_
         config_path=tmp_path / "config.yaml",
         controller_factory=controller_factory,
         voice_capture=voice_capture,
+        wake_runner=wake_runner,
         enable_default_voice=enable_default_voice,
         diagnostic_probes=probes,
         list_models_fn=list_models_fn or (lambda c: ["llama-3.2-3b-instruct", "phi-4-mini"]),
@@ -244,3 +254,77 @@ def test_websocket_snapshot_ping_chat_mute_and_background_announcement(tmp_path)
             ws.send_json({"type": "unknown_cmd"})
             err = ws.receive_json()
             assert err["type"] == "error"
+
+
+def test_stop_endpoint_interrupts_active_speech(tmp_path):
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def slow_player(samples, rate, stop_event=None):
+        started.set()
+        if stop_event is not None and stop_event.wait(timeout=2.0):
+            stopped.set()
+            return False
+        return True
+
+    app, _, _ = _make_app(tmp_path, player=slow_player)
+    with TestClient(app) as client:
+        t = threading.Thread(
+            target=lambda: client.post("/api/chat", json={"text": "what time is it", "speak": True})
+        )
+        t.start()
+        assert started.wait(timeout=2.0)
+        res = client.post("/api/stop")
+        assert res.status_code == 200 and res.json()["stopped"] is True
+        assert stopped.wait(timeout=2.0)
+        t.join(timeout=2.0)
+
+
+def test_wake_mode_lifecycle_ptt_cooperation_and_unavailable(tmp_path):
+    fired = threading.Event()
+    utterances = iter(["what time is it"])
+
+    def fake_wake(ctrl, cfg, stop_event):
+        try:
+            text = next(utterances)
+            fired.set()
+            return text
+        except StopIteration:
+            stop_event.wait(timeout=2.0)
+            return ""
+
+    app, _, _ = _make_app(
+        tmp_path,
+        voice_capture=lambda ctrl, cfg: "what time is it",
+        wake_runner=fake_wake,
+    )
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            snap = ws.receive_json()
+            assert snap["wake_available"] is True and snap["wake_enabled"] is False
+
+            res = client.post("/api/wake", json={"enabled": True})
+            assert res.status_code == 200 and res.json()["enabled"] is True
+            assert fired.wait(timeout=2.0)
+
+            # Drain WS frames until we see the wake-triggered assistant reply
+            seen_types = []
+            for _ in range(10):
+                frame = ws.receive_json()
+                seen_types.append(frame["type"])
+                if frame["type"] == "assistant" and frame["text"] == "It's 6 PM.":
+                    break
+            assert "wake" in seen_types and "assistant" in seen_types
+
+            # Push-to-talk still works cleanly while wake mode is enabled
+            ptt = client.post("/api/voice/listen?speak=false")
+            assert ptt.status_code == 200 and ptt.json()["reply"] == "It's 6 PM."
+            assert client.get("/api/health").json()["wake_enabled"] is True
+
+            # Turn wake mode off cleanly
+            off = client.post("/api/wake", json={"enabled": False})
+            assert off.status_code == 200 and off.json()["enabled"] is False
+
+    app_no_wake, _, _ = _make_app(tmp_path, enable_default_voice=False)
+    with TestClient(app_no_wake) as client:
+        assert client.post("/api/wake", json={"enabled": True}).status_code == 503

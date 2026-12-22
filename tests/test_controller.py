@@ -1,8 +1,11 @@
+import threading
 from types import SimpleNamespace
 
 import httpx
 import numpy as np
 import pytest
+
+from assistant import audio
 
 from assistant.config import LLMSettings, RemindersSettings, Settings, ToolsSettings
 from assistant.controller import AssistantController, AssistantEvent
@@ -59,6 +62,76 @@ def test_speaker_survives_synthesis_playback_and_empty_audio():
         raise OSError("device busy")
 
     assert Speaker(FakeTTS(), player=broken_play).say("hi") is False
+
+
+def test_audio_play_chunks_and_aborts_on_stop_event(monkeypatch):
+    writes: list[int] = []
+    aborted: list[bool] = []
+    stop_ev = threading.Event()
+
+    class FakeStream:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def write(self, chunk):
+            writes.append(len(chunk))
+            if len(writes) == 2:
+                stop_ev.set()
+            return False
+
+        def abort(self):
+            aborted.append(True)
+
+    monkeypatch.setattr(audio.sd, "OutputStream", FakeStream)
+    samples = np.ones(16_000, dtype=np.float32)  # 1 second -> ~11 chunks of 100 ms with padding
+    finished = audio.play(samples, 16_000, stop_event=stop_ev, chunk_seconds=0.1)
+    assert finished is False
+    assert len(writes) == 2 and aborted == [True]
+
+    writes.clear()
+    aborted.clear()
+    assert audio.play(samples, 16_000, stop_event=threading.Event(), chunk_seconds=0.1) is True
+    assert len(writes) >= 10 and aborted == []
+
+
+def test_speaker_and_controller_stop_interrupts_active_speech(tmp_path):
+    started = threading.Event()
+    interrupted = threading.Event()
+
+    def slow_player(samples, rate, stop_event=None):
+        started.set()
+        if stop_event is not None and stop_event.wait(timeout=2.0):
+            interrupted.set()
+            return False
+        return True
+
+    speaker = Speaker(FakeTTS(), player=slow_player)
+    ctrl, _ = _make_controller(tmp_path, speaker=speaker)
+    result_holder: list[bool] = []
+
+    def run_turn():
+        ctrl.handle_text("what time is it")
+        result_holder.append(True)
+
+    try:
+        t = threading.Thread(target=run_turn)
+        t.start()
+        assert started.wait(timeout=2.0)
+        assert speaker.speaking is True
+        assert ctrl.stop_speaking() is True
+        assert interrupted.wait(timeout=2.0)
+        t.join(timeout=2.0)
+        assert result_holder == [True]
+        assert speaker.speaking is False
+        assert ctrl.state == "idle"
+    finally:
+        ctrl.close()
 
 
 # ---- LLM list_models --------------------------------------------------------

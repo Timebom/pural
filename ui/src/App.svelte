@@ -32,9 +32,12 @@
 	});
 
 	function handleKeydown(event: KeyboardEvent): void {
-		if (event.key === 'Escape' && optionsOpen) {
+		if (event.key !== 'Escape') return;
+		if (optionsOpen) {
 			optionsOpen = false;
 			commandBar?.focus();
+		} else if (assistantStore.state === 'speaking') {
+			void assistantStore.stopSpeaking();
 		}
 	}
 
@@ -90,11 +93,29 @@
 						<span class="text-text-sub text-xs font-bold uppercase tracking-wider">
 							{activeMeta.text}
 						</span>
+						{#if assistantStore.state === 'speaking'}
+							<button
+								type="button"
+								class="retro-btn-sm bg-retro-red/40 py-0.5 text-[10px]"
+								onclick={() => assistantStore.stopSpeaking()}
+							>
+								STOP
+							</button>
+						{/if}
 					</div>
 				{:else if assistantStore.connection !== 'open'}
 					<span class="text-text-muted text-xs uppercase tracking-wider">
 						{assistantStore.connection === 'connecting' ? 'Connecting...' : 'Offline — reconnecting...'}
 					</span>
+				{:else if assistantStore.wakeEnabled}
+					<button
+						type="button"
+						onclick={() => assistantStore.toggleWake()}
+						title="Click to turn off wake-word listening"
+						class="retro-badge bg-retro-green/30 hover:bg-retro-green/45 cursor-pointer text-[10px] transition-colors"
+					>
+						WAKE: "{assistantStore.wakePhrase}"
+					</button>
 				{/if}
 			</div>
 
@@ -105,10 +126,12 @@
 					{optionsOpen}
 					state={assistantStore.state}
 					voiceAvailable={assistantStore.voiceAvailable}
+					wakeEnabled={assistantStore.wakeEnabled}
 					awaitingAnswer={assistantStore.awaitingAnswer}
 					onToggleOptions={() => (optionsOpen = !optionsOpen)}
 					onSubmit={handleSend}
 					onListen={handleListen}
+					onStopSpeaking={() => assistantStore.stopSpeaking()}
 				/>
 			</div>
 
@@ -145,10 +168,12 @@
 					{optionsOpen}
 					state={assistantStore.state}
 					voiceAvailable={assistantStore.voiceAvailable}
+					wakeEnabled={assistantStore.wakeEnabled}
 					awaitingAnswer={assistantStore.awaitingAnswer}
 					onToggleOptions={() => (optionsOpen = !optionsOpen)}
 					onSubmit={handleSend}
 					onListen={handleListen}
+					onStopSpeaking={() => assistantStore.stopSpeaking()}
 				/>
 			</div>
 		</div>
@@ -171,11 +196,29 @@
 						<span class="text-text-sub text-xs font-bold uppercase tracking-wider">
 							{activeMeta.text}
 						</span>
+						{#if assistantStore.state === 'speaking'}
+							<button
+								type="button"
+								class="retro-btn-sm bg-retro-red/40 py-0.5 text-[10px]"
+								onclick={() => assistantStore.stopSpeaking()}
+							>
+								STOP
+							</button>
+						{/if}
 					</div>
 				{:else if assistantStore.connection !== 'open'}
 					<span class="retro-badge bg-retro-red/35 text-[10px]">
 						{assistantStore.connection === 'connecting' ? 'SYNCING' : 'OFFLINE'}
 					</span>
+				{:else if assistantStore.wakeEnabled}
+					<button
+						type="button"
+						onclick={() => assistantStore.toggleWake()}
+						title="Click to turn off wake-word listening"
+						class="retro-badge bg-retro-green/30 hover:bg-retro-green/45 cursor-pointer text-[10px] transition-colors"
+					>
+						WAKE: "{assistantStore.wakePhrase}"
+					</button>
 				{/if}
 
 				{#if assistantStore.awaitingAnswer}
@@ -238,10 +281,12 @@
 				{optionsOpen}
 				state={assistantStore.state}
 				voiceAvailable={assistantStore.voiceAvailable}
+				wakeEnabled={assistantStore.wakeEnabled}
 				awaitingAnswer={assistantStore.awaitingAnswer}
 				onToggleOptions={() => (optionsOpen = !optionsOpen)}
 				onSubmit={handleSend}
 				onListen={handleListen}
+				onStopSpeaking={() => assistantStore.stopSpeaking()}
 			/>
 		</footer>
 	{/if}

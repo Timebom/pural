@@ -6,10 +6,12 @@
 		optionsOpen: boolean;
 		state: AssistantState;
 		voiceAvailable: boolean;
+		wakeEnabled: boolean;
 		awaitingAnswer: boolean;
 		onToggleOptions: () => void;
 		onSubmit: (text: string) => void;
 		onListen: () => void;
+		onStopSpeaking: () => void;
 	}
 
 	let {
@@ -17,10 +19,12 @@
 		optionsOpen,
 		state: assistantState,
 		voiceAvailable,
+		wakeEnabled,
 		awaitingAnswer,
 		onToggleOptions,
 		onSubmit,
 		onListen,
+		onStopSpeaking,
 	}: Props = $props();
 
 	let inputEl = $state<HTMLInputElement | null>(null);
@@ -30,6 +34,7 @@
 	}
 
 	const isListening = $derived(assistantState === 'listening');
+	const isSpeaking = $derived(assistantState === 'speaking');
 
 	function handleSubmit(event: SubmitEvent): void {
 		event.preventDefault();
@@ -78,26 +83,46 @@
 		class="text-text-main placeholder:text-text-muted min-w-0 flex-1 bg-(--input-bg) px-4 py-3.5 text-sm outline-none sm:text-base"
 	/>
 
-	<!-- Microphone Segment -->
-	<button
-		type="button"
-		onclick={onListen}
-		disabled={!voiceAvailable || isListening}
-		aria-label={isListening ? 'Listening' : 'Push to talk'}
-		title={voiceAvailable ? (isListening ? 'Listening...' : 'Push to talk') : 'Voice capture unavailable'}
-		class={`border-retro-border flex w-14 shrink-0 cursor-pointer items-center justify-center border-l-2 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
-			isListening
-				? 'bg-retro-red/50 animate-pulse'
-				: 'bg-(--button-bg) hover:bg-(--button-hover)'
-		}`}
-	>
-		<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-			<rect x="9" y="3" width="6" height="11" rx="3" />
-			<path d="M5 11a7 7 0 0 0 14 0" />
-			<path d="M12 18v3" />
-			<path d="M9 21h6" />
-		</svg>
-	</button>
+	<!-- Microphone / Stop-Speaking Segment -->
+	{#if isSpeaking}
+		<button
+			type="button"
+			onclick={onStopSpeaking}
+			aria-label="Stop speaking"
+			title="Stop speaking (Esc)"
+			class="border-retro-border bg-retro-red/50 hover:bg-retro-red/70 flex w-14 shrink-0 cursor-pointer items-center justify-center border-l-2 transition-colors duration-150"
+		>
+			<svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor">
+				<rect x="2.5" y="2.5" width="11" height="11" rx="2" />
+			</svg>
+		</button>
+	{:else}
+		<button
+			type="button"
+			onclick={onListen}
+			disabled={!voiceAvailable || isListening}
+			aria-label={isListening ? 'Listening' : 'Push to talk'}
+			title={voiceAvailable ? (isListening ? 'Listening...' : 'Push to talk') : 'Voice capture unavailable'}
+			class={`border-retro-border relative flex w-14 shrink-0 cursor-pointer items-center justify-center border-l-2 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45 ${
+				isListening
+					? 'bg-retro-red/50 animate-pulse'
+					: 'bg-(--button-bg) hover:bg-(--button-hover)'
+			}`}
+		>
+			{#if wakeEnabled && !isListening}
+				<span
+					class="border-retro-border bg-retro-green absolute top-2 right-2 h-2 w-2 rounded-full border"
+					aria-hidden="true"
+				></span>
+			{/if}
+			<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+				<rect x="9" y="3" width="6" height="11" rx="3" />
+				<path d="M5 11a7 7 0 0 0 14 0" />
+				<path d="M12 18v3" />
+				<path d="M9 21h6" />
+			</svg>
+		</button>
+	{/if}
 
 	<!-- Enter / Send Segment -->
 	<button

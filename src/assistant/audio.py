@@ -1,5 +1,6 @@
 import logging
 import queue
+import threading
 import wave
 from collections.abc import Iterator
 
@@ -31,11 +32,19 @@ def list_devices() -> list[dict]:
     return devices
 
 
-def play(samples: np.ndarray, rate: int) -> None:
-    """Play float32 mono audio and block until it finishes.
+def play(
+    samples: np.ndarray,
+    rate: int,
+    stop_event: threading.Event | None = None,
+    chunk_seconds: float = 0.1,
+) -> bool:
+    """Play float32 mono audio in blocking chunks until finished or stop_event is set.
 
-    Uses a blocking stream write: PortAudio plays the whole array in native code, so no
-    Python runs in the audio path and other threads can't cause glitches."""
+    Uses blocking stream writes (no Python audio callback), checking stop_event every
+    ~100 ms so speech can be interrupted cleanly without GIL crackling.
+    Returns True if played to completion, False if interrupted early."""
+    if stop_event is not None and stop_event.is_set():
+        return False
     data = np.ascontiguousarray(samples, dtype=np.float32).copy()
     ramp = min(len(data) // 2, int(rate * 0.01))             # 10 ms fade in and out
     if ramp:
@@ -44,10 +53,20 @@ def play(samples: np.ndarray, rate: int) -> None:
         data[-ramp:] *= fade[::-1]
     pad = np.zeros(int(rate * 0.05), dtype=np.float32)       # 50 ms of silence each side
     data = np.concatenate([pad, data, pad]).reshape(-1, 1)
+    chunk_samples = max(1, int(rate * chunk_seconds))
+    underflowed = False
+    stopped = False
     with sd.OutputStream(samplerate=rate, channels=CHANNELS, dtype="float32") as stream:
-        underflowed = stream.write(data)
+        for offset in range(0, len(data), chunk_samples):
+            if stop_event is not None and stop_event.is_set():
+                stopped = True
+                stream.abort()
+                break
+            chunk = data[offset : offset + chunk_samples]
+            underflowed |= bool(stream.write(chunk))
     if underflowed:
         log.warning("playback underflow")
+    return not stopped
 
 
 def record(seconds: float, device: int | None = None) -> np.ndarray:

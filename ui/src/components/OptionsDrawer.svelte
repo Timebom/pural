@@ -34,7 +34,18 @@
 			</button>
 		</div>
 
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
+			<button
+				type="button"
+				class={`retro-btn-sm ${assistantStore.wakeEnabled ? 'bg-retro-green/45' : ''}`}
+				disabled={!assistantStore.wakeAvailable}
+				onclick={() => assistantStore.toggleWake()}
+				title={assistantStore.wakeAvailable
+					? `Always-listening wake word ("${assistantStore.wakePhrase}")`
+					: 'Wake-word mode unavailable'}
+			>
+				{assistantStore.wakeEnabled ? 'WAKE: ON' : 'WAKE: OFF'}
+			</button>
 			<button
 				type="button"
 				class="retro-btn-sm"

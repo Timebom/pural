@@ -200,15 +200,23 @@ class AssistantController:
                 reply.after()
             return reply
 
+    def stop_speaking(self) -> bool:
+        """Interrupt active TTS playback immediately. Returns True if speech was active."""
+        if self._speaker is None:
+            return False
+        return self._speaker.stop()
+
     def cancel(self) -> None:
+        self.stop_speaking()
         self._conversation.cancel()
         self.set_state("idle")
 
     def close(self) -> list[str]:
-        """Stop timers and reminder threads cleanly. Returns any unspoken queued announcements."""
+        """Stop speech, timers, and reminder threads cleanly. Returns any unspoken queued announcements."""
         if self._closed:
             return []
         self._closed = True
+        self.stop_speaking()
         self._conversation.cancel()
         self._runtime.close()
         self.set_state("idle")

@@ -17,6 +17,9 @@ export interface SnapshotFrame {
 	muted: boolean;
 	llm_problem: string | null;
 	voice_available: boolean;
+	wake_available: boolean;
+	wake_enabled: boolean;
+	wake_phrase: string;
 	history: HistoryItem[];
 }
 
@@ -38,11 +41,19 @@ export interface MuteFrame {
 	muted: boolean;
 }
 
+export interface WakeFrame {
+	type: 'wake';
+	enabled: boolean;
+	phrase: string;
+}
+
 export interface ConfigUpdatedFrame {
 	type: 'config_updated';
 	state: AssistantState;
 	muted: boolean;
 	llm_problem: string | null;
+	wake_enabled?: boolean;
+	wake_phrase?: string;
 }
 
 export interface PongFrame {
@@ -54,6 +65,7 @@ export type ServerFrame =
 	| StateFrame
 	| TextFrame
 	| MuteFrame
+	| WakeFrame
 	| ConfigUpdatedFrame
 	| PongFrame;
 

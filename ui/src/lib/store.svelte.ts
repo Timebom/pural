@@ -1,4 +1,4 @@
-import { postCancel, postChat, postMute, postVoiceListen } from './api';
+import { postCancel, postChat, postMute, postStop, postVoiceListen, postWake } from './api';
 import type { AssistantState, HistoryItem, ServerFrame } from './types';
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
@@ -25,6 +25,9 @@ export class AssistantStore {
 	muted = $state<boolean>(false);
 	llmProblem = $state<string | null>(null);
 	voiceAvailable = $state<boolean>(false);
+	wakeAvailable = $state<boolean>(false);
+	wakeEnabled = $state<boolean>(false);
+	wakePhrase = $state<string>('hey jarvis');
 	awaitingAnswer = $state<boolean>(false);
 	history = $state<HistoryItem[]>([]);
 	lastError = $state<string | null>(null);
@@ -157,6 +160,34 @@ export class AssistantStore {
 		}
 	}
 
+	async stopSpeaking(): Promise<void> {
+		if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+			this.ws.send(JSON.stringify({ type: 'stop' }));
+			return;
+		}
+		try {
+			await postStop();
+		} catch (e) {
+			this.lastError = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	async toggleWake(): Promise<void> {
+		const next = !this.wakeEnabled;
+		this.lastError = null;
+		if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+			this.ws.send(JSON.stringify({ type: 'wake', enabled: next }));
+			return;
+		}
+		try {
+			const res = await postWake(next);
+			this.wakeEnabled = res.enabled;
+			this.wakePhrase = res.phrase;
+		} catch (e) {
+			this.lastError = e instanceof Error ? e.message : String(e);
+		}
+	}
+
 	private handleFrame(frame: ServerFrame): void {
 		switch (frame.type) {
 			case 'snapshot':
@@ -164,6 +195,9 @@ export class AssistantStore {
 				this.muted = frame.muted;
 				this.llmProblem = frame.llm_problem;
 				this.voiceAvailable = frame.voice_available;
+				this.wakeAvailable = frame.wake_available;
+				this.wakeEnabled = frame.wake_enabled;
+				this.wakePhrase = frame.wake_phrase;
 				this.history = frame.history;
 				this.awaitingAnswer = Boolean(frame.history.at(-1)?.awaiting_answer);
 				break;
@@ -194,10 +228,20 @@ export class AssistantStore {
 			case 'mute':
 				this.muted = frame.muted;
 				break;
+			case 'wake':
+				this.wakeEnabled = frame.enabled;
+				this.wakePhrase = frame.phrase;
+				break;
 			case 'config_updated':
 				this.state = frame.state;
 				this.muted = frame.muted;
 				this.llmProblem = frame.llm_problem;
+				if (typeof frame.wake_enabled === 'boolean') {
+					this.wakeEnabled = frame.wake_enabled;
+				}
+				if (typeof frame.wake_phrase === 'string') {
+					this.wakePhrase = frame.wake_phrase;
+				}
 				break;
 			case 'error':
 				this.lastError = frame.text;

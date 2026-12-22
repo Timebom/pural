@@ -41,6 +41,10 @@ class MuteRequest(BaseModel):
     muted: bool
 
 
+class WakeRequest(BaseModel):
+    enabled: bool
+
+
 def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
     payload: dict[str, Any] = {"type": event.kind, "timestamp": event.timestamp}
     if event.kind == "state":
@@ -93,13 +97,15 @@ class _WebSocketHub:
 
 
 class _VoiceCapture:
-    """Lazy-loaded push-to-talk capture (Silero VAD + Faster-Whisper STT)."""
+    """Lazy-loaded push-to-talk and wake-word capture (Silero VAD + Whisper + openWakeWord)."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._vad = None
         self._stt = None
         self._loaded_key: tuple[str, str, str, str, str] | None = None
+        self._detector = None
+        self._detector_key: tuple[str, float, float] | None = None
 
     def _ensure_loaded(self, cfg: Settings):
         key = (
@@ -121,6 +127,18 @@ class _VoiceCapture:
         self._loaded_key = key
         return self._vad, self._stt
 
+    def _ensure_detector(self, cfg: Settings):
+        key = (cfg.wake.phrase, cfg.wake.threshold, cfg.wake.cooldown_seconds)
+        if self._detector_key == key and self._detector is not None:
+            return self._detector
+        from assistant.wakeword import WakeWordDetector
+
+        self._detector = WakeWordDetector(
+            cfg.wake.phrase, cfg.wake.threshold, cfg.wake.cooldown_seconds
+        )
+        self._detector_key = key
+        return self._detector
+
     def __call__(self, controller: AssistantController, cfg: Settings) -> str:
         from assistant.runtime import listen_once
 
@@ -134,6 +152,40 @@ class _VoiceCapture:
                         stt,
                         device=cfg.audio.input_device,
                         silence_seconds=cfg.vad.answer_silence,
+                        wait_seconds=cfg.vad.wait_seconds,
+                        max_seconds=cfg.vad.max_seconds,
+                        preroll_frames=cfg.vad.preroll_frames,
+                    )
+            finally:
+                controller.set_state("idle")
+
+    def run_wake_turn(
+        self,
+        controller: AssistantController,
+        cfg: Settings,
+        stop_event: threading.Event,
+    ) -> str:
+        from assistant.audio import SAMPLE_RATE, chime, play
+        from assistant.runtime import wake_turn
+
+        with self._lock:
+            vad, stt = self._ensure_loaded(cfg)
+            detector = self._ensure_detector(cfg)
+
+            def on_wake() -> None:
+                controller.set_state("listening")
+                play(chime(), SAMPLE_RATE)
+
+            try:
+                with controller.recording():
+                    return wake_turn(
+                        detector,
+                        vad,
+                        stt,
+                        on_wake=on_wake,
+                        device=cfg.audio.input_device,
+                        interrupt=lambda: stop_event.is_set() or controller.pending_announcements(),
+                        silence_seconds=cfg.vad.command_silence,
                         wait_seconds=cfg.vad.wait_seconds,
                         max_seconds=cfg.vad.max_seconds,
                         preroll_frames=cfg.vad.preroll_frames,
@@ -159,6 +211,7 @@ def _default_audio_devices() -> list[dict[str, Any]]:
 
 ControllerFactory = Callable[[Settings], AssistantController]
 VoiceCaptureFn = Callable[[AssistantController, Settings], str]
+WakeRunnerFn = Callable[[AssistantController, Settings, threading.Event], str]
 
 
 class _ServerState:
@@ -168,6 +221,7 @@ class _ServerState:
         config_path: Path,
         controller_factory: ControllerFactory,
         voice_capture: VoiceCaptureFn | None,
+        wake_runner: WakeRunnerFn | None,
         diagnostic_probes: Probes | None,
         list_models_fn: Callable[[LLMSettings], list[str]],
         list_devices_fn: Callable[[], list[dict[str, Any]]],
@@ -176,6 +230,7 @@ class _ServerState:
         self.config_path = config_path
         self.controller_factory = controller_factory
         self.voice_capture = voice_capture
+        self.wake_runner = wake_runner
         self.diagnostic_probes = diagnostic_probes
         self.list_models_fn = list_models_fn
         self.list_devices_fn = list_devices_fn
@@ -184,8 +239,22 @@ class _ServerState:
         self.history_lock = threading.Lock()
         self.listen_lock = threading.Lock()
         self.reload_lock = threading.Lock()
+        self._wake_lock = threading.Lock()
+        self._wake_stop = threading.Event()
+        self._wake_thread: threading.Thread | None = None
+        self._wake_enabled = False
+        self._closing = False
         self.controller: AssistantController = controller_factory(cfg)
         self._unsubscribe = self.controller.subscribe(self.on_event)
+
+    @property
+    def wake_enabled(self) -> bool:
+        with self._wake_lock:
+            return self._wake_enabled
+
+    @property
+    def wake_phrase(self) -> str:
+        return self.cfg.wake.phrase.replace("_", " ")
 
     def on_event(self, event: AssistantEvent) -> None:
         payload = _event_to_payload(event)
@@ -203,11 +272,106 @@ class _ServerState:
             "muted": self.controller.muted,
             "llm_problem": self.controller.llm_problem,
             "voice_available": self.voice_capture is not None,
+            "wake_available": self.wake_runner is not None,
+            "wake_enabled": self.wake_enabled,
+            "wake_phrase": self.wake_phrase,
             "history": items,
         }
 
+    def set_wake(self, enabled: bool) -> bool:
+        if enabled:
+            if self.wake_runner is None:
+                raise RuntimeError("Wake-word mode is not available in this session.")
+            with self._wake_lock:
+                if self._wake_enabled:
+                    return True
+                self._wake_stop = threading.Event()
+                self._wake_enabled = True
+                stop_ev = self._wake_stop
+                thread = threading.Thread(
+                    target=self._run_wake_loop, args=(stop_ev,), name="ui-wake", daemon=True
+                )
+                self._wake_thread = thread
+                thread.start()
+            self.hub.broadcast_threadsafe({
+                "type": "wake",
+                "enabled": True,
+                "phrase": self.wake_phrase,
+            })
+            return True
+
+        thread_to_join: threading.Thread | None = None
+        changed = False
+        with self._wake_lock:
+            changed = self._wake_enabled
+            self._wake_enabled = False
+            self._wake_stop.set()
+            thread_to_join = self._wake_thread
+            self._wake_thread = None
+        if thread_to_join is not None and thread_to_join is not threading.current_thread():
+            thread_to_join.join(timeout=2.0)
+        if changed:
+            self.hub.broadcast_threadsafe({
+                "type": "wake",
+                "enabled": False,
+                "phrase": self.wake_phrase,
+            })
+        return False
+
+    def _run_wake_loop(self, stop_event: threading.Event) -> None:
+        runner = self.wake_runner
+        if runner is None:
+            return
+        try:
+            while not stop_event.is_set() and not self._closing:
+                self.controller.flush_announcements()
+                if not self.listen_lock.acquire(timeout=0.2):
+                    continue
+                try:
+                    if stop_event.is_set() or self._closing:
+                        break
+                    transcript = runner(self.controller, self.cfg, stop_event).strip()
+                finally:
+                    self.listen_lock.release()
+
+                if stop_event.is_set() or self._closing:
+                    break
+                self.controller.flush_announcements()
+                if not transcript:
+                    continue
+
+                reply = self.controller.handle_text(transcript, speak=not self.controller.muted)
+                while (
+                    reply.awaiting_answer
+                    and not stop_event.is_set()
+                    and not self._closing
+                    and self.voice_capture is not None
+                ):
+                    with self.listen_lock:
+                        if stop_event.is_set() or self._closing:
+                            break
+                        answer = self.voice_capture(self.controller, self.cfg).strip()
+                    if not answer:
+                        self.controller.cancel()
+                        break
+                    reply = self.controller.handle_text(answer, speak=not self.controller.muted)
+        except Exception as e:
+            log.exception("wake-word loop failed")
+            with self._wake_lock:
+                self._wake_enabled = False
+                self._wake_thread = None
+            self.hub.broadcast_threadsafe({
+                "type": "wake",
+                "enabled": False,
+                "phrase": self.wake_phrase,
+            })
+            self.hub.broadcast_threadsafe({"type": "error", "text": f"Wake word stopped: {e}"})
+
     def reload(self, new_cfg: Settings) -> AssistantController:
         with self.reload_lock:
+            was_wake = self.wake_enabled
+            if was_wake:
+                self.set_wake(False)
             was_muted = self.controller.muted
             new_ctrl = self.controller_factory(new_cfg)
             new_ctrl.set_muted(was_muted)
@@ -218,18 +382,27 @@ class _ServerState:
             self._unsubscribe = new_ctrl.subscribe(self.on_event)
             old_unsub()
             old_ctrl.close()
+            if was_wake and self.wake_runner is not None:
+                self.set_wake(True)
             self.hub.broadcast_threadsafe({
                 "type": "config_updated",
                 "state": new_ctrl.state,
                 "muted": new_ctrl.muted,
                 "llm_problem": new_ctrl.llm_problem,
+                "wake_enabled": self.wake_enabled,
+                "wake_phrase": self.wake_phrase,
             })
             return new_ctrl
 
     def listen_and_reply(self, speak: bool = True) -> dict[str, Any]:
         if self.voice_capture is None:
             raise RuntimeError("Voice capture is not available in this session.")
+        was_wake = self.wake_enabled
+        if was_wake:
+            self.set_wake(False)
         if not self.listen_lock.acquire(blocking=False):
+            if was_wake and not self._closing:
+                self.set_wake(True)
             raise RuntimeError("Already listening.")
         try:
             transcript = self.voice_capture(self.controller, self.cfg).strip()
@@ -244,8 +417,12 @@ class _ServerState:
             }
         finally:
             self.listen_lock.release()
+            if was_wake and not self._closing:
+                self.set_wake(True)
 
     def close(self) -> None:
+        self._closing = True
+        self.set_wake(False)
         self._unsubscribe()
         self.controller.close()
 
@@ -256,6 +433,7 @@ def create_app(
     config_path: str | Path | None = None,
     controller_factory: ControllerFactory | None = None,
     voice_capture: VoiceCaptureFn | None = None,
+    wake_runner: WakeRunnerFn | None = None,
     enable_default_voice: bool = True,
     diagnostic_probes: Probes | None = None,
     list_models_fn: Callable[[LLMSettings], list[str]] = list_available_models,
@@ -266,14 +444,17 @@ def create_app(
     resolved_config_path = (
         Path(config_path).expanduser() if config_path is not None else default_config_path()
     )
-    capture = voice_capture if voice_capture is not None else (
-        _VoiceCapture() if enable_default_voice else None
+    default_voice = _VoiceCapture() if enable_default_voice else None
+    capture = voice_capture if voice_capture is not None else default_voice
+    wake = wake_runner if wake_runner is not None else (
+        default_voice.run_wake_turn if default_voice is not None else None
     )
     state = _ServerState(
         cfg=cfg,
         config_path=resolved_config_path,
         controller_factory=controller_factory or _default_controller_factory,
         voice_capture=capture,
+        wake_runner=wake,
         diagnostic_probes=diagnostic_probes,
         list_models_fn=list_models_fn,
         list_devices_fn=list_devices_fn,
@@ -306,6 +487,9 @@ def create_app(
             "muted": state.controller.muted,
             "llm_problem": state.controller.llm_problem,
             "voice_available": state.voice_capture is not None,
+            "wake_available": state.wake_runner is not None,
+            "wake_enabled": state.wake_enabled,
+            "wake_phrase": state.wake_phrase,
         }
 
     @app.get("/api/status")
@@ -414,10 +598,23 @@ def create_app(
         await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
         return {"muted": state.controller.muted}
 
+    @app.post("/api/stop")
+    async def stop_speaking() -> dict[str, Any]:
+        stopped = state.controller.stop_speaking()
+        return {"stopped": stopped, "state": state.controller.state}
+
     @app.post("/api/cancel")
     async def cancel() -> dict[str, Any]:
         state.controller.cancel()
         return {"ok": True, "state": state.controller.state}
+
+    @app.post("/api/wake")
+    async def wake_mode(req: WakeRequest) -> dict[str, Any]:
+        try:
+            enabled = await asyncio.to_thread(state.set_wake, req.enabled)
+            return {"enabled": enabled, "phrase": state.wake_phrase}
+        except RuntimeError as e:
+            raise HTTPException(status_code=503, detail=str(e)) from e
 
     @app.post("/api/voice/listen")
     async def voice_listen(speak: bool = True) -> dict[str, Any]:
@@ -458,8 +655,20 @@ def create_app(
                 elif kind == "mute":
                     state.controller.set_muted(bool(msg.get("muted", False)))
                     await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
+                elif kind == "stop":
+                    state.controller.stop_speaking()
                 elif kind == "cancel":
                     state.controller.cancel()
+                elif kind == "wake":
+                    want = bool(msg.get("enabled", False))
+
+                    async def _run_wake_toggle() -> None:
+                        try:
+                            await asyncio.to_thread(state.set_wake, want)
+                        except Exception as e:
+                            await websocket.send_json({"type": "error", "text": str(e)})
+
+                    asyncio.create_task(_run_wake_toggle())
                 elif kind == "listen":
                     speak = bool(msg.get("speak", True))
 

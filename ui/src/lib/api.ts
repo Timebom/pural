@@ -71,6 +71,17 @@ export function postCancel(): Promise<{ ok: boolean }> {
 	return request('/api/cancel', { method: 'POST' });
 }
 
+export function postStop(): Promise<{ stopped: boolean; state: string }> {
+	return request('/api/stop', { method: 'POST' });
+}
+
+export function postWake(enabled: boolean): Promise<{ enabled: boolean; phrase: string }> {
+	return request('/api/wake', {
+		method: 'POST',
+		body: JSON.stringify({ enabled }),
+	});
+}
+
 export function postVoiceListen(speak = true): Promise<{
 	transcript: string;
 	reply: string;
