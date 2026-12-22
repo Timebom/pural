@@ -1,9 +1,9 @@
-from collections.abc import Callable
-from dataclasses import dataclass
 import importlib.util
 import json
-from pathlib import Path
 import platform
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from assistant.config import LLMSettings, Settings

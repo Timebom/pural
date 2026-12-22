@@ -6,7 +6,7 @@ from assistant.audio import SAMPLE_RATE, chime, play
 from assistant.config import ConfigError, load_settings
 from assistant.controller import AssistantController, AssistantEvent
 from assistant.speaker import Speaker
-from assistant.tts import PiperTTS
+from assistant.tts import DEFAULT_ENGINE, ENGINES, create_tts, describe_engines
 
 
 def main() -> None:
@@ -20,6 +20,10 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1", help="host to bind in --ui mode (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="port to bind in --ui mode (default: 8765)")
     parser.add_argument("--verbose", action="store_true", help="show timing logs")
+    engine = parser.add_mutually_exclusive_group()
+    engine.add_argument("--tts", choices=list(ENGINES), help="speech engine for this run")
+    engine.add_argument("--factory-defaults", action="store_true", help="ignore the engine chosen in the settings file")
+    parser.add_argument("--list-engines", action="store_true", help="show the speech engines and quit")
     args = parser.parse_args()
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
@@ -30,6 +34,12 @@ def main() -> None:
         cfg = load_settings(args.config)
     except ConfigError as e:
         sys.exit(f"Could not load settings: {e}")
+
+    tts_name = DEFAULT_ENGINE if args.factory_defaults else (args.tts or cfg.tts.engine)
+
+    if args.list_engines:
+        print(describe_engines(tts_name))
+        return
 
     if args.status:
         from assistant.diagnostics import format_report, run_diagnostics
@@ -44,7 +54,12 @@ def main() -> None:
         run_server(cfg, config_path=args.config, host=args.host, port=args.port)
         return
 
-    speaker = Speaker(PiperTTS(cfg.tts.path))
+    try:
+        tts = create_tts(cfg.tts, tts_name)
+    except ValueError as e:
+        sys.exit(f"Could not start the '{tts_name}' speech engine: {e}")
+
+    speaker = Speaker(tts)
     controller = AssistantController(cfg, speaker=speaker)
 
     def on_event(event: AssistantEvent) -> None:

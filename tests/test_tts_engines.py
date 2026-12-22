@@ -1,0 +1,111 @@
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from assistant import tts
+from assistant.config import ConfigError, TTSSettings, load_settings
+from assistant.tts import create_tts, describe_engines
+
+
+def test_factory_default_is_piper():
+    assert TTSSettings().engine == "piper"
+
+
+def test_an_old_config_with_only_a_path_still_loads(tmp_path):
+    file = tmp_path / "config.yaml"
+    file.write_text("tts:\n  path: voice.onnx\n", encoding="utf-8")
+    cfg = load_settings(file)
+    assert cfg.tts.engine == "piper"
+    assert str(cfg.tts.path) == "voice.onnx"
+
+
+def test_unknown_engine_in_config_is_a_readable_error(tmp_path):
+    file = tmp_path / "config.yaml"
+    file.write_text("tts:\n  engine: espeak\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="engine"):
+        load_settings(file)
+
+
+def test_unknown_engine_name_lists_the_choices():
+    with pytest.raises(ValueError, match="piper, phonon, supertonic, kokoro"):
+        create_tts(TTSSettings(), "espeak")
+
+
+def test_phonon_gets_the_config_and_returns_float32(monkeypatch):
+    seen = {}
+
+    class FakeTTS:
+        sample_rate = 24000
+
+        def __init__(self, model, **kwargs):
+            seen.update(kwargs, model=model)
+
+        def synth(self, text, voice=None):
+            seen.update(text=text, used_voice=voice)
+            return np.zeros(3, dtype=np.float64)
+
+    monkeypatch.setitem(sys.modules, "ptts", SimpleNamespace(TTS=FakeTTS))
+    samples, rate = create_tts(TTSSettings(engine="phonon")).synthesize("hi")
+    assert (samples.dtype, len(samples), rate) == (np.float32, 3, 24000)
+    assert seen == {"model": "models/tts/phonon", "lang": "en",
+                    "quant": "q8", "text": "hi", "used_voice": "Zoey"}
+
+
+def test_the_command_line_name_beats_the_config(monkeypatch):
+    monkeypatch.setitem(tts.ENGINES, "piper", ("x", lambda cfg: "piper built"))
+    assert create_tts(TTSSettings(engine="phonon"), "piper") == "piper built"
+
+
+def test_supertonic_passes_settings_and_flattens_the_audio(monkeypatch):
+    seen = {}
+
+    class FakeTTS:
+        sample_rate = 44100
+
+        def __init__(self, model, **kwargs):
+            seen.update(**kwargs, model=model)
+
+        def get_voice_style(self, name):
+            return f"style-{name}"
+
+        def synthesize(self, text, **kwargs):
+            seen.update(kwargs, text=text)
+            return np.zeros((1, 4), dtype=np.float32), np.array([0.1])
+
+    monkeypatch.setitem(sys.modules, "supertonic", SimpleNamespace(TTS=FakeTTS))
+    samples, rate = create_tts(TTSSettings(engine="supertonic")).synthesize("hi")
+    assert (samples.shape, rate) == ((4,), 44100)
+    assert seen == {"model": "supertonic-3", "model_dir": "models/tts/supertonic", "text": "hi", "voice_style": "style-F1",
+                    "total_steps": 8, "speed": 1.05, "lang": "en"}
+
+
+def test_kokoro_names_the_missing_files(tmp_path):
+    cfg = TTSSettings(engine="kokoro", kokoro={"model": tmp_path / "m.onnx",
+                                               "voices": tmp_path / "v.bin"})
+    with pytest.raises(FileNotFoundError, match="v.bin"):
+        create_tts(cfg)
+
+
+def test_kokoro_rejects_an_unknown_voice(monkeypatch, tmp_path):
+    class FakeKokoro:
+        def __init__(self, model, voices):
+            pass
+
+        def get_voices(self):
+            return ["af_heart"]
+
+    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=FakeKokoro))
+    (tmp_path / "m").touch()
+    (tmp_path / "v").touch()
+    cfg = TTSSettings(engine="kokoro", kokoro={"model": tmp_path / "m",
+                                               "voices": tmp_path / "v", "voice": "nobody"})
+    with pytest.raises(ValueError, match="nobody"):
+        create_tts(cfg)
+
+
+def test_listing_marks_default_and_selection():
+    lines = describe_engines("phonon").splitlines()
+    assert "[factory default]" in lines[1]
+    assert "[selected]" in lines[2]

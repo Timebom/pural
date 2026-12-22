@@ -4,6 +4,12 @@ vad:
 wake:
   phrase: hey_jarvis
   threshold: 0.5
+tts:
+  engine: supertonic
+  supertonic:
+    voice: F1 # F1 to F5, M1 to M5
+  kokoro:
+    voice: af_heart # British: bf_emma, with lang: en-gb
 stt:
   model: base.en
   download_root: models/whisper

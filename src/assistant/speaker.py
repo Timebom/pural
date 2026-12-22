@@ -1,10 +1,8 @@
-from collections.abc import Callable
 import inspect
 import logging
 import threading
+from collections.abc import Callable
 from typing import Any
-
-import numpy as np
 
 from assistant.audio import play
 from assistant.interfaces import TTS

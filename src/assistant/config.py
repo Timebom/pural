@@ -40,8 +40,34 @@ class STTSettings(_Section):
     compute_type: str = "int8"
 
 
+class PhononSettings(_Section):
+    model: str = "models/tts/phonon"
+    voice: str = "Zoey" # Zoey
+    quant: str = "q8"
+
+
+class SupertonicSettings(_Section):
+    model_dir: str = "models/tts/supertonic"
+    voice: str = "F1"
+    speed: float = Field(1.05, gt=0)
+    steps: int = Field(8, ge=1) # more = slower but cleaner
+    lang: str = "en"
+
+
+class KokoroSettings(_Section):
+    model: Path = Path("models/tts/kokoro/kokoro-v1.0.onnx")
+    voices: Path = Path("models/tts/kokoro/voices-v1.0.bin")
+    voice: str = "af_heart" # bf_emma etc
+    speed: float = Field(1.0, gt=0)
+    lang: str = "en-us" # "en-gb" for the British voices
+
+
 class TTSSettings(_Section):
-    path: Path = Path("models/tts/en_GB-alba-medium.onnx")
+    engine: Literal["piper", "phonon", "supertonic", "kokoro"] = "piper"
+    path: Path = Path("models/tts/en_GB-alba-medium.onnx") # Piper voice
+    phonon: PhononSettings = Field(default_factory=PhononSettings)
+    supertonic: SupertonicSettings = Field(default_factory=SupertonicSettings)
+    kokoro: KokoroSettings = Field(default_factory=KokoroSettings)
 
 
 class LLMSettings(_Section):
