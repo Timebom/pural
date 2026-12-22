@@ -36,6 +36,10 @@ def main() -> None:
         sys.exit(f"Could not load settings: {e}")
 
     tts_name = DEFAULT_ENGINE if args.factory_defaults else (args.tts or cfg.tts.engine)
+    effective_cfg = (
+        cfg if tts_name == cfg.tts.engine
+        else cfg.model_copy(update={"tts": cfg.tts.model_copy(update={"engine": tts_name})})
+    )
 
     if args.list_engines:
         print(describe_engines(tts_name))
@@ -43,7 +47,7 @@ def main() -> None:
 
     if args.status:
         from assistant.diagnostics import format_report, run_diagnostics
-        results = run_diagnostics(cfg, config_path=args.config)
+        results = run_diagnostics(effective_cfg, config_path=args.config)
         print(format_report(results))
         if any(r.status == "fail" for r in results):
             sys.exit(1)
@@ -51,12 +55,12 @@ def main() -> None:
 
     if args.ui:
         from assistant.server import run_server
-        run_server(cfg, config_path=args.config, host=args.host, port=args.port)
+        run_server(effective_cfg, config_path=args.config, host=args.host, port=args.port)
         return
 
     try:
-        tts = create_tts(cfg.tts, tts_name)
-    except ValueError as e:
+        tts = create_tts(effective_cfg.tts, tts_name)
+    except (ValueError, FileNotFoundError, ImportError, OSError, RuntimeError) as e:
         sys.exit(f"Could not start the '{tts_name}' speech engine: {e}")
 
     speaker = Speaker(tts)

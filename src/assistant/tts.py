@@ -4,7 +4,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from piper import PiperVoice
 
 from assistant.config import TTSSettings
 from assistant.interfaces import TTS
@@ -16,9 +15,10 @@ class PiperTTS:
     """Satisfies the TTS protocol: synthesize(text) -> (float32 samples, rate)."""
 
     def __init__(self, model_path: str | Path) -> None:
-        path = Path(model_path)
+        path = Path(model_path).expanduser()
         if not path.exists():
             raise FileNotFoundError(f"Piper voice not found: {path}")
+        from piper import PiperVoice
         self._voice = PiperVoice.load(str(path)) # slow: load once, reuse
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
@@ -39,12 +39,13 @@ class PhononTTS:
     def __init__(self, model: str, voice: str = "Zoey", quant: str = "q8") -> None:
         import ptts
 
+        resolved = str(Path(model).expanduser()) if model.startswith("~") else model
         self._voice = voice or None # None = the model's built-in voice 'default'
-        self._tts = ptts.TTS(model, lang="en", quant=quant)
+        self._tts = ptts.TTS(resolved, lang="en", quant=quant)
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         samples = self._tts.synth(text, voice=self._voice)
-        return np.asarray(samples, dtype=np.float32), self._tts.sample_rate
+        return np.asarray(samples, dtype=np.float32).reshape(-1), self._tts.sample_rate
 
 
 class SupertonicTTS:
@@ -60,7 +61,8 @@ class SupertonicTTS:
     ) -> None:
         import supertonic
 
-        self._tts = supertonic.TTS(model="supertonic-3", model_dir=model_dir)
+        resolved_dir = str(Path(model_dir).expanduser()) if str(model_dir).startswith("~") else str(model_dir)
+        self._tts = supertonic.TTS(model="supertonic-3", model_dir=resolved_dir)
         self._style = self._tts.get_voice_style(voice)
         self._speed = speed
         self._steps = steps
@@ -110,7 +112,7 @@ class KokoroTTS:
             speed=self._speed,
             lang=self._lang
         )
-        return np.asarray(samples, dtype=np.float32), rate
+        return np.asarray(samples, dtype=np.float32).reshape(-1), rate
 
 
 def _piper(cfg: TTSSettings) -> TTS:

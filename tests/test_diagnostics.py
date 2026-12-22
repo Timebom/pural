@@ -3,11 +3,14 @@ import json
 from assistant.config import (
     AudioSettings,
     CalendarSettings,
+    KokoroSettings,
     LLMSettings,
+    PhononSettings,
     PowerSettings,
     RemindersSettings,
     Settings,
     STTSettings,
+    SupertonicSettings,
     ToolsSettings,
     TTSSettings,
     VADSettings,
@@ -173,3 +176,36 @@ def test_format_report_groups_and_summarizes():
     assert "[WARN] Calendar" in text
     assert "[FAIL] Piper TTS" in text
     assert text.endswith("Summary: 1 ok, 1 warn, 1 fail, 1 off")
+
+
+def test_diagnostics_checks_selected_tts_engine(tmp_path):
+    # Kokoro: missing files -> fail; both files present -> ok
+    km, kv = tmp_path / "kokoro.onnx", tmp_path / "voices.bin"
+    cfg_kokoro = _healthy_settings(tmp_path).model_copy(
+        update={"tts": TTSSettings(engine="kokoro", kokoro=KokoroSettings(model=km, voices=kv))}
+    )
+    assert _by_name(run_diagnostics(cfg_kokoro, probes=_healthy_probes()))["Kokoro TTS"].status == "fail"
+    km.write_bytes(b"m")
+    kv.write_bytes(b"v")
+    assert _by_name(run_diagnostics(cfg_kokoro, probes=_healthy_probes()))["Kokoro TTS"].status == "ok"
+
+    # Supertonic: empty dir -> warn; populated dir -> ok; missing package -> fail
+    st_dir = tmp_path / "st"
+    cfg_st = _healthy_settings(tmp_path).model_copy(
+        update={"tts": TTSSettings(engine="supertonic", supertonic=SupertonicSettings(model_dir=str(st_dir)))}
+    )
+    assert _by_name(run_diagnostics(cfg_st, probes=_healthy_probes()))["Supertonic TTS"].status == "warn"
+    st_dir.mkdir()
+    (st_dir / "model.onnx").write_bytes(b"s")
+    assert _by_name(run_diagnostics(cfg_st, probes=_healthy_probes()))["Supertonic TTS"].status == "ok"
+    no_st = Probes(**{**_healthy_probes().__dict__, "has_module": lambda n: n != "supertonic"})
+    assert _by_name(run_diagnostics(cfg_st, probes=no_st))["Supertonic TTS"].status == "fail"
+
+    # Phonon: uncached path -> warn; existing dir -> ok
+    ph_dir = tmp_path / "ph"
+    cfg_ph = _healthy_settings(tmp_path).model_copy(
+        update={"tts": TTSSettings(engine="phonon", phonon=PhononSettings(model=str(ph_dir)))}
+    )
+    assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "warn"
+    ph_dir.mkdir()
+    assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "ok"

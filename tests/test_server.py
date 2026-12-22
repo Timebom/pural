@@ -328,3 +328,26 @@ def test_wake_mode_lifecycle_ptt_cooperation_and_unavailable(tmp_path):
     app_no_wake, _, _ = _make_app(tmp_path, enable_default_voice=False)
     with TestClient(app_no_wake) as client:
         assert client.post("/api/wake", json={"enabled": True}).status_code == 503
+
+
+def test_default_controller_factory_uses_create_tts(monkeypatch, tmp_path):
+    from assistant.config import TTSSettings
+    from assistant.server import _default_controller_factory
+
+    seen: list[str] = []
+
+    class DummyTTS:
+        def synthesize(self, text: str):
+            return np.ones(4, dtype=np.float32), 22050
+
+    monkeypatch.setattr("assistant.tts.create_tts", lambda tts_cfg: (seen.append(tts_cfg.engine), DummyTTS())[1])
+    cfg = Settings(
+        tts=TTSSettings(engine="supertonic"),
+        tools=ToolsSettings(reminders=RemindersSettings(path=tmp_path / "r.json")),
+    )
+    ctrl = _default_controller_factory(cfg)
+    try:
+        assert seen == ["supertonic"]
+        assert ctrl.muted is False
+    finally:
+        ctrl.close()

@@ -197,8 +197,8 @@ class _VoiceCapture:
 def _default_controller_factory(cfg: Settings) -> AssistantController:
     speaker: Speaker | None = None
     try:
-        from assistant.tts import PiperTTS
-        speaker = Speaker(PiperTTS(cfg.tts.path))
+        from assistant.tts import create_tts
+        speaker = Speaker(create_tts(cfg.tts))
     except Exception as e:
         log.warning("TTS unavailable in UI mode (%s); continuing without speech output", e)
     return AssistantController(cfg, speaker=speaker)

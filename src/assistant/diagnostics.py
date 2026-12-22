@@ -118,6 +118,50 @@ def _check_audio(cfg: Settings, probes: Probes) -> CheckResult:
     )
 
 
+def _check_tts(cfg: Settings, probes: Probes) -> CheckResult:
+    engine = cfg.tts.engine
+    if engine == "piper":
+        if not probes.has_module("piper"):
+            return CheckResult("Models", "Piper TTS", "fail", "piper-tts not installed")
+        tts_path = cfg.tts.path.expanduser()
+        if tts_path.is_file():
+            return CheckResult("Models", "Piper TTS", "ok", str(tts_path))
+        return CheckResult("Models", "Piper TTS", "fail", f"missing: {tts_path}")
+
+    if engine == "phonon":
+        if not probes.has_module("ptts"):
+            return CheckResult("Models", "Phonon TTS", "fail", "ptts not installed")
+        p = cfg.tts.phonon
+        model_path = Path(p.model).expanduser()
+        summary = f"voice={p.voice or 'default'}, quant={p.quant}"
+        if model_path.exists():
+            return CheckResult("Models", "Phonon TTS", "ok", f"{summary}, model={model_path}")
+        return CheckResult("Models", "Phonon TTS", "warn", f"{summary}, not yet cached at {model_path}")
+
+    if engine == "supertonic":
+        if not probes.has_module("supertonic"):
+            return CheckResult("Models", "Supertonic TTS", "fail", "supertonic not installed")
+        s = cfg.tts.supertonic
+        model_dir = Path(s.model_dir).expanduser()
+        has_cache = model_dir.is_dir() and any(model_dir.iterdir())
+        summary = f"voice={s.voice}, steps={s.steps}, speed={s.speed}"
+        if has_cache:
+            return CheckResult("Models", "Supertonic TTS", "ok", f"{summary}, cached in {model_dir}")
+        return CheckResult("Models", "Supertonic TTS", "warn", f"{summary}, not yet cached in {model_dir}")
+
+    if engine == "kokoro":
+        if not probes.has_module("kokoro_onnx"):
+            return CheckResult("Models", "Kokoro TTS", "fail", "kokoro-onnx not installed")
+        k = cfg.tts.kokoro
+        model, voices = k.model.expanduser(), k.voices.expanduser()
+        missing = [str(p) for p in (model, voices) if not p.is_file()]
+        if missing:
+            return CheckResult("Models", "Kokoro TTS", "fail", f"missing: {', '.join(missing)}")
+        return CheckResult("Models", "Kokoro TTS", "ok", f"voice={k.voice}, lang={k.lang}, model={model}")
+
+    return CheckResult("Models", "TTS", "fail", f"unknown TTS engine: {engine}")
+
+
 def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
     results: list[CheckResult] = []
 
@@ -127,11 +171,7 @@ def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
     else:
         results.append(CheckResult("Models", "Silero VAD", "fail", f"missing: {vad_path}"))
 
-    tts_path = cfg.tts.path.expanduser()
-    if tts_path.is_file():
-        results.append(CheckResult("Models", "Piper TTS", "ok", str(tts_path)))
-    else:
-        results.append(CheckResult("Models", "Piper TTS", "fail", f"missing: {tts_path}"))
+    results.append(_check_tts(cfg, probes))
 
     if not probes.has_module("faster_whisper"):
         results.append(CheckResult("Models", "Whisper STT", "fail", "faster-whisper not installed"))

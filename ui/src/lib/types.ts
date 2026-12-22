@@ -4,6 +4,8 @@ export type CheckStatus = 'ok' | 'warn' | 'fail' | 'off';
 
 export type LLMBackendKind = 'ollama' | 'lmstudio';
 
+export type TTSEngineKind = 'piper' | 'phonon' | 'supertonic' | 'kokoro';
+
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';
 	text: string;
@@ -128,7 +130,27 @@ export interface AssistantSettings {
 		compute_type: string;
 	};
 	tts: {
+		engine: TTSEngineKind;
 		path: string;
+		phonon: {
+			model: string;
+			voice: string;
+			quant: string;
+		};
+		supertonic: {
+			model_dir: string;
+			voice: string;
+			speed: number;
+			steps: number;
+			lang: string;
+		};
+		kokoro: {
+			model: string;
+			voices: string;
+			voice: string;
+			speed: number;
+			lang: string;
+		};
 	};
 	llm: {
 		enabled: boolean;

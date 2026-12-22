@@ -1,7 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fetchAudioDevices, fetchConfig, fetchModels, patchConfig } from '../lib/api';
-	import type { AssistantSettings, AudioDevice, LLMBackendKind } from '../lib/types';
+	import type { AssistantSettings, AudioDevice, LLMBackendKind, TTSEngineKind } from '../lib/types';
+
+	const TTS_ENGINES: { id: TTSEngineKind; label: string }[] = [
+		{ id: 'piper', label: 'PIPER' },
+		{ id: 'phonon', label: 'PHONON' },
+		{ id: 'supertonic', label: 'SUPERTONIC' },
+		{ id: 'kokoro', label: 'KOKORO' },
+	];
 
 	let loading = $state(true);
 	let saving = $state(false);
@@ -75,6 +82,29 @@
 					command_silence: Number(cfg.vad.command_silence),
 					answer_silence: Number(cfg.vad.answer_silence),
 					threshold: Number(cfg.vad.threshold),
+				},
+				tts: {
+					engine: cfg.tts.engine,
+					path: cfg.tts.path.trim(),
+					phonon: {
+						model: cfg.tts.phonon.model.trim(),
+						voice: cfg.tts.phonon.voice.trim(),
+						quant: cfg.tts.phonon.quant.trim(),
+					},
+					supertonic: {
+						model_dir: cfg.tts.supertonic.model_dir.trim(),
+						voice: cfg.tts.supertonic.voice.trim(),
+						speed: Number(cfg.tts.supertonic.speed),
+						steps: Number(cfg.tts.supertonic.steps),
+						lang: cfg.tts.supertonic.lang.trim(),
+					},
+					kokoro: {
+						model: cfg.tts.kokoro.model.trim(),
+						voices: cfg.tts.kokoro.voices.trim(),
+						voice: cfg.tts.kokoro.voice.trim(),
+						speed: Number(cfg.tts.kokoro.speed),
+						lang: cfg.tts.kokoro.lang.trim(),
+					},
 				},
 				llm: {
 					enabled: cfg.llm.enabled,
@@ -329,6 +359,140 @@
 						bind:value={cfg.vad.answer_silence}
 					/>
 				</div>
+
+				<!-- Speech Engine (TTS) -->
+				<div class="sm:col-span-2 pt-2">
+					<span class="mb-1.5 block text-xs font-bold uppercase text-text-sub">
+						Speech Engine (TTS)
+					</span>
+					<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+						{#each TTS_ENGINES as eng}
+							<button
+								type="button"
+								class={`retro-btn-sm py-2 ${cfg.tts.engine === eng.id ? 'bg-retro-green/45' : ''}`}
+								onclick={() => {
+									if (cfg) cfg.tts.engine = eng.id;
+								}}
+							>
+								{eng.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+
+				{#if cfg.tts.engine === 'piper'}
+					<div class="sm:col-span-2">
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="piper-path">
+							Piper Voice (.onnx)
+						</label>
+						<input id="piper-path" type="text" class="retro-input" bind:value={cfg.tts.path} />
+					</div>
+				{:else if cfg.tts.engine === 'phonon'}
+					<div class="sm:col-span-2">
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-model">
+							Phonon Model Path / ID
+						</label>
+						<input id="phonon-model" type="text" class="retro-input" bind:value={cfg.tts.phonon.model} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-voice">
+							Voice
+						</label>
+						<input id="phonon-voice" type="text" class="retro-input" bind:value={cfg.tts.phonon.voice} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-quant">
+							Quantization
+						</label>
+						<input id="phonon-quant" type="text" class="retro-input" bind:value={cfg.tts.phonon.quant} />
+					</div>
+				{:else if cfg.tts.engine === 'supertonic'}
+					<div class="sm:col-span-2">
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-dir">
+							Supertonic Model Dir
+						</label>
+						<input id="st-dir" type="text" class="retro-input" bind:value={cfg.tts.supertonic.model_dir} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-voice">
+							Voice (F1–F5 / M1–M5)
+						</label>
+						<input id="st-voice" type="text" class="retro-input" bind:value={cfg.tts.supertonic.voice} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-lang">
+							Language
+						</label>
+						<input id="st-lang" type="text" class="retro-input" bind:value={cfg.tts.supertonic.lang} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-speed">
+							Speed
+						</label>
+						<input
+							id="st-speed"
+							type="number"
+							min="0.5"
+							max="2"
+							step="0.05"
+							class="retro-input"
+							bind:value={cfg.tts.supertonic.speed}
+						/>
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-steps">
+							Steps (higher = cleaner)
+						</label>
+						<input
+							id="st-steps"
+							type="number"
+							min="1"
+							max="50"
+							step="1"
+							class="retro-input"
+							bind:value={cfg.tts.supertonic.steps}
+						/>
+					</div>
+				{:else if cfg.tts.engine === 'kokoro'}
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-model">
+							Kokoro Model (.onnx)
+						</label>
+						<input id="kokoro-model" type="text" class="retro-input" bind:value={cfg.tts.kokoro.model} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-voices">
+							Kokoro Voices (.bin)
+						</label>
+						<input id="kokoro-voices" type="text" class="retro-input" bind:value={cfg.tts.kokoro.voices} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-voice">
+							Voice (e.g. af_heart, bf_emma)
+						</label>
+						<input id="kokoro-voice" type="text" class="retro-input" bind:value={cfg.tts.kokoro.voice} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-lang">
+							Language (en-us / en-gb)
+						</label>
+						<input id="kokoro-lang" type="text" class="retro-input" bind:value={cfg.tts.kokoro.lang} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-speed">
+							Speed
+						</label>
+						<input
+							id="kokoro-speed"
+							type="number"
+							min="0.5"
+							max="2"
+							step="0.05"
+							class="retro-input"
+							bind:value={cfg.tts.kokoro.speed}
+						/>
+					</div>
+				{/if}
 			</div>
 		</section>
 

@@ -109,3 +109,37 @@ def test_listing_marks_default_and_selection():
     lines = describe_engines("phonon").splitlines()
     assert "[factory default]" in lines[1]
     assert "[selected]" in lines[2]
+
+
+def test_kokoro_flattens_audio_and_supertonic_expands_tilde(monkeypatch, tmp_path):
+    class FakeKokoro:
+        def __init__(self, model, voices):
+            pass
+
+        def get_voices(self):
+            return ["af_heart"]
+
+        def create(self, text, **kwargs):
+            return np.zeros((1, 5), dtype=np.float64), 24000
+
+    monkeypatch.setitem(sys.modules, "kokoro_onnx", SimpleNamespace(Kokoro=FakeKokoro))
+    (tmp_path / "m").touch()
+    (tmp_path / "v").touch()
+    cfg = TTSSettings(engine="kokoro", kokoro={"model": tmp_path / "m", "voices": tmp_path / "v"})
+    samples, rate = create_tts(cfg).synthesize("hello")
+    assert (samples.shape, samples.dtype, rate) == ((5,), np.float32, 24000)
+
+    seen_dir = {}
+
+    class FakeST:
+        sample_rate = 44100
+
+        def __init__(self, model, model_dir):
+            seen_dir["dir"] = model_dir
+
+        def get_voice_style(self, voice):
+            return voice
+
+    monkeypatch.setitem(sys.modules, "supertonic", SimpleNamespace(TTS=FakeST))
+    create_tts(TTSSettings(engine="supertonic", supertonic={"model_dir": "~/my-supertonic"}))
+    assert not seen_dir["dir"].startswith("~") and seen_dir["dir"].endswith("my-supertonic")
