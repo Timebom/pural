@@ -1,0 +1,246 @@
+import threading
+
+from fastapi.testclient import TestClient
+import numpy as np
+import pytest
+
+from assistant.config import (
+    ConfigError,
+    LLMSettings,
+    RemindersSettings,
+    Settings,
+    ToolsSettings,
+    load_settings,
+    merge_settings,
+    save_settings,
+)
+from assistant.controller import AssistantController
+from assistant.core.dispatcher import Dispatcher
+from assistant.diagnostics import Probes
+from assistant.interfaces import FollowUp, ToolResult
+from assistant.llm.base import LLMError
+from assistant.runtime import ToolRuntime
+from assistant.server import create_app
+from assistant.speaker import Speaker
+from assistant.tools.reminders import ReminderService
+from assistant.tools.timer import TimerManager
+
+
+class _FakeTTS:
+    def __init__(self) -> None:
+        self.spoken: list[str] = []
+
+    def synthesize(self, text: str) -> tuple[np.ndarray, int]:
+        self.spoken.append(text)
+        return np.ones(8, dtype=np.float32), 22050
+
+
+class _StubBackend:
+    pass
+
+
+DEVICES = [
+    {"index": 0, "name": "Test Mic", "inputs": 1, "outputs": 0,
+     "is_default_input": True, "is_default_output": False},
+    {"index": 1, "name": "Test Speakers", "inputs": 0, "outputs": 2,
+     "is_default_input": False, "is_default_output": True},
+]
+
+
+def _make_app(tmp_path, *, voice_capture=None, enable_default_voice=False, list_models_fn=None, static_dir=None):
+    cfg = Settings(
+        llm=LLMSettings(enabled=False),
+        tools=ToolsSettings(reminders=RemindersSettings(path=tmp_path / "reminders.json")),
+    )
+    notify_holder: list = []
+    created: list[AssistantController] = []
+
+    def controller_factory(settings: Settings) -> AssistantController:
+        tts = _FakeTTS()
+        speaker = Speaker(tts, player=lambda s, r: None)
+
+        def runtime_factory(notify, s):
+            notify_holder.append(notify)
+            d = Dispatcher()
+            timers = TimerManager(on_fire=notify)
+            reminders = ReminderService(s.tools.reminders.path, on_fire=notify)
+            d.register("get_time", lambda slots: ToolResult(True, "It's 6 PM."))
+            d.register("set_timer", lambda slots: (
+                ToolResult(False, "For how long?", follow_up=FollowUp("set_timer", "duration"))
+                if "duration" not in slots
+                else ToolResult(True, f"Timer set for {slots['duration']}.")
+            ))
+            return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders)
+
+        ctrl = AssistantController(settings, speaker=speaker, runtime_factory=runtime_factory)
+        created.append(ctrl)
+        return ctrl
+
+    probes = Probes(
+        volume_backend=_StubBackend,
+        music_backend=_StubBackend,
+        power_backend=_StubBackend,
+        llm_check=lambda c: (None, c.model),
+        audio_devices=lambda: DEVICES,
+        has_module=lambda name: True,
+        battery_present=lambda: True,
+    )
+    app = create_app(
+        cfg,
+        config_path=tmp_path / "config.yaml",
+        controller_factory=controller_factory,
+        voice_capture=voice_capture,
+        enable_default_voice=enable_default_voice,
+        diagnostic_probes=probes,
+        list_models_fn=list_models_fn or (lambda c: ["llama-3.2-3b-instruct", "phi-4-mini"]),
+        list_devices_fn=lambda: DEVICES,
+        static_dir=static_dir,
+    )
+    return app, notify_holder, created
+
+
+# ---- Config merge & save ----------------------------------------------------
+
+def test_merge_settings_resets_backend_defaults_on_switch_and_persists(tmp_path):
+    base = Settings()
+    switched = merge_settings(base, {"llm": {"enabled": True, "backend": "lmstudio"}})
+    assert (switched.llm.backend, switched.llm.host, switched.llm.model) == (
+        "lmstudio", "http://localhost:1234", ""
+    )
+    explicit = merge_settings(base, {"llm": {"backend": "lmstudio", "host": "http://127.0.0.1:9999", "model": "qwen"}})
+    assert (explicit.llm.host, explicit.llm.model) == ("http://127.0.0.1:9999", "qwen")
+
+    out_path = save_settings(switched, tmp_path / "config.yaml")
+    reloaded = load_settings(out_path)
+    assert reloaded.llm.backend == "lmstudio" and reloaded.llm.host == "http://localhost:1234"
+
+    with pytest.raises(ConfigError):
+        merge_settings(base, {"llm": {"unknown_key": 123}})
+
+
+# ---- REST endpoints ---------------------------------------------------------
+
+def test_health_status_audio_and_cors(tmp_path):
+    app, _, _ = _make_app(tmp_path)
+    with TestClient(app) as client:
+        h = client.get("/api/health", headers={"Origin": "http://localhost:5173"})
+        assert h.status_code == 200
+        assert h.json()["ok"] is True and h.json()["state"] == "idle"
+        assert h.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+        evil = client.get("/api/health", headers={"Origin": "https://evil.example.com"})
+        assert "access-control-allow-origin" not in evil.headers
+
+        st = client.get("/api/status").json()
+        assert len(st["checks"]) >= 10
+        assert sum(st["summary"].values()) == len(st["checks"])
+
+        devs = client.get("/api/audio/devices").json()
+        assert devs["error"] is None and len(devs["devices"]) == 2
+
+
+def test_config_get_patch_reload_and_validation(tmp_path):
+    app, _, created = _make_app(tmp_path)
+    with TestClient(app) as client:
+        client.post("/api/mute", json={"muted": True})
+        res = client.patch("/api/config", json={"llm": {"enabled": True, "backend": "lmstudio"}})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["config"]["llm"]["backend"] == "lmstudio"
+        assert data["config"]["llm"]["host"] == "http://localhost:1234"
+        assert len(created) == 2
+        assert created[0]._closed is True            # old controller shut down cleanly
+        assert created[1].muted is True              # mute state preserved across reload
+        assert (tmp_path / "config.yaml").exists()
+
+        bad = client.patch("/api/config", json={"wake": {"treshold": 0.9}})
+        assert bad.status_code == 422
+
+
+def test_llm_models_endpoint_success_and_error(tmp_path):
+    app, _, _ = _make_app(tmp_path)
+    with TestClient(app) as client:
+        ok = client.get("/api/llm/models?backend=lmstudio")
+        assert ok.status_code == 200
+        assert ok.json()["backend"] == "lmstudio"
+        assert ok.json()["host"] == "http://localhost:1234"
+        assert ok.json()["models"] == ["llama-3.2-3b-instruct", "phi-4-mini"]
+        assert ok.json()["error"] is None
+
+        bad = client.get("/api/llm/models?backend=nope")
+        assert bad.status_code == 422
+
+    app_err, _, _ = _make_app(
+        tmp_path,
+        list_models_fn=lambda c: (_ for _ in ()).throw(LLMError("server offline")),
+    )
+    with TestClient(app_err) as client:
+        err = client.get("/api/llm/models").json()
+        assert err["models"] == [] and err["error"] == "server offline"
+
+
+def test_chat_history_cancel_and_voice_endpoints(tmp_path):
+    app, _, _ = _make_app(tmp_path, voice_capture=lambda ctrl, cfg: "what time is it")
+    with TestClient(app) as client:
+        ask = client.post("/api/chat", json={"text": "set a timer", "speak": False})
+        assert ask.status_code == 200
+        assert ask.json() == {"text": "For how long?", "awaiting_answer": True}
+
+        assert client.post("/api/cancel").json()["ok"] is True
+
+        voice = client.post("/api/voice/listen?speak=false")
+        assert voice.status_code == 200
+        assert voice.json() == {"transcript": "what time is it", "reply": "It's 6 PM.", "awaiting_answer": False}
+
+        hist = client.get("/api/history").json()["history"]
+        assert any(m["type"] == "assistant" and m["text"] == "It's 6 PM." for m in hist)
+
+        assert client.post("/api/chat", json={"text": "   "}).status_code == 422
+
+    app_no_voice, _, _ = _make_app(tmp_path, enable_default_voice=False)
+    with TestClient(app_no_voice) as client:
+        assert client.post("/api/voice/listen").status_code == 503
+
+
+def test_static_dir_serves_ui_bundle(tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<h1>Pural UI</h1>", encoding="utf-8")
+    app, _, _ = _make_app(tmp_path, static_dir=dist)
+    with TestClient(app) as client:
+        res = client.get("/")
+        assert res.status_code == 200 and "Pural UI" in res.text
+
+
+# ---- WebSocket --------------------------------------------------------------
+
+def test_websocket_snapshot_ping_chat_mute_and_background_announcement(tmp_path):
+    app, notify_holder, _ = _make_app(tmp_path)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            snap = ws.receive_json()
+            assert snap["type"] == "snapshot" and snap["state"] == "idle"
+
+            ws.send_json({"type": "ping"})
+            assert ws.receive_json() == {"type": "pong"}
+
+            ws.send_json({"type": "mute", "muted": True})
+            assert ws.receive_json() == {"type": "mute", "muted": True}
+
+            ws.send_json({"type": "chat", "text": "what time is it", "speak": False})
+            seen = [ws.receive_json() for _ in range(4)]
+            assert [m["type"] for m in seen] == ["user", "state", "assistant", "state"]
+            assert seen[2]["text"] == "It's 6 PM."
+            assert seen[3]["state"] == "idle"
+
+            # Simulate a background timer thread firing while the UI is connected
+            t = threading.Thread(target=notify_holder[0], args=("Your timer for 1 minute is done.",))
+            t.start()
+            t.join(timeout=2)
+            ann = ws.receive_json()
+            assert ann["type"] == "announcement"
+            assert ann["text"] == "Your timer for 1 minute is done."
+
+            ws.send_json({"type": "unknown_cmd"})
+            err = ws.receive_json()
+            assert err["type"] == "error"
