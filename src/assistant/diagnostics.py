@@ -132,11 +132,14 @@ def _check_tts(cfg: Settings, probes: Probes) -> CheckResult:
         if not probes.has_module("ptts"):
             return CheckResult("Models", "Phonon TTS", "fail", "ptts not installed")
         p = cfg.tts.phonon
-        model_path = Path(p.model).expanduser()
+        model_spec = p.model.strip()
         summary = f"voice={p.voice or 'default'}, quant={p.quant}"
+        if not model_spec or model_spec.startswith("hf://"):
+            return CheckResult("Models", "Phonon TTS", "ok", f"{summary}, model={model_spec or 'default (HF Hub)'}")
+        model_path = Path(model_spec).expanduser()
         if model_path.exists():
             return CheckResult("Models", "Phonon TTS", "ok", f"{summary}, model={model_path}")
-        return CheckResult("Models", "Phonon TTS", "warn", f"{summary}, not yet cached at {model_path}")
+        return CheckResult("Models", "Phonon TTS", "fail", f"missing local model: {model_path}")
 
     if engine == "supertonic":
         if not probes.has_module("supertonic"):

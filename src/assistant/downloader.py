@@ -133,11 +133,14 @@ def target_status(cfg: Settings) -> list[tuple[str, bool, str]]:
         _dir_has_files(Path(cfg.tts.supertonic.model_dir)),
         cfg.tts.supertonic.model_dir,
     ))
-    rows.append((
-        "phonon",
-        Path(cfg.tts.phonon.model).expanduser().exists(),
-        cfg.tts.phonon.model,
-    ))
+    phonon_model = cfg.tts.phonon.model.strip()
+    if not phonon_model or phonon_model.startswith("hf://"):
+        phonon_present = True
+        phonon_summary = f"{phonon_model or 'ptts default'} (Hugging Face Hub cache)"
+    else:
+        phonon_present = Path(phonon_model).expanduser().exists()
+        phonon_summary = phonon_model
+    rows.append(("phonon", phonon_present, phonon_summary))
     return rows
 
 
@@ -222,10 +225,13 @@ def download_target(
         try:
             from assistant.tts import PhononTTS
             p = cfg.tts.phonon
-            PhononTTS(p.model, p.voice, p.quant)
+            engine = PhononTTS(p.model, p.voice, p.quant)
+            # ptts downloads catalog voices lazily on first synthesis; warm once to cache it.
+            engine.synthesize("ready")
         except Exception as e:
             raise DownloadError(f"Phonon pre-cache failed: {e}") from e
-        msg = f"[CACHED] Phonon ({cfg.tts.phonon.model})"
+        label = cfg.tts.phonon.model.strip() or "default (HF Hub)"
+        msg = f"[CACHED] Phonon ({label}, voice={cfg.tts.phonon.voice or 'default'})"
         log_fn(msg)
         return [msg]
 

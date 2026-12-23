@@ -97,6 +97,8 @@ for pkg in (
     "phonemizer",
     "supertonic",
     "ptts",
+    "pycaw",
+    "comtypes",
 ):
     if _pkg_dir(pkg) is None:
         continue

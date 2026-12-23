@@ -1,9 +1,20 @@
+import importlib.util
+import platform
+import shutil
+import subprocess
+import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
 from assistant.tools.timer import TimerManager, format_duration
-from assistant.tools.volume import VolumeControl
+from assistant.tools.volume import (
+    PowerShellVolumeBackend,
+    PycawVolumeBackend,
+    VolumeControl,
+    get_backend,
+)
 
 
 @pytest.fixture
@@ -106,3 +117,66 @@ def test_set_volume_asks_for_a_level(slots):
 def test_volume_without_a_backend_or_with_a_broken_one():
     assert "can't control the volume" in VolumeControl(None).volume_up({}).message
     assert VolumeControl(BrokenVolume()).volume_up({}).message == "Sorry, I couldn't change the volume."
+
+
+def test_windows_volume_backend_selection(monkeypatch):
+    monkeypatch.setattr(platform, "system", lambda: "Windows")
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object() if name == "pycaw" else None)
+    assert isinstance(get_backend(), PycawVolumeBackend)
+
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None)
+    monkeypatch.setattr(shutil, "which", lambda name: "C:\\Windows\\powershell.exe" if name == "powershell" else None)
+    assert isinstance(get_backend(), PowerShellVolumeBackend)
+
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert get_backend() is None
+
+
+def test_pycaw_volume_backend_initializes_com_and_scales(monkeypatch):
+    events: list = []
+
+    class FakeEndpoint:
+        def __init__(self) -> None:
+            self.scalar = 0.42
+
+        def GetMasterVolumeLevelScalar(self) -> float:
+            return self.scalar
+
+        def SetMasterVolumeLevelScalar(self, val: float, ctx) -> None:
+            self.scalar = val
+            events.append(("set", val))
+
+    ep = FakeEndpoint()
+    fake_comtypes = SimpleNamespace(
+        CLSCTX_ALL=23,
+        CoInitialize=lambda: events.append("init"),
+        CoUninitialize=lambda: events.append("uninit"),
+    )
+    fake_pycaw_mod = SimpleNamespace(
+        AudioUtilities=SimpleNamespace(GetSpeakers=lambda: SimpleNamespace(EndpointVolume=ep)),
+        IAudioEndpointVolume=SimpleNamespace(_iid_="iid"),
+    )
+    monkeypatch.setitem(sys.modules, "comtypes", fake_comtypes)
+    monkeypatch.setitem(sys.modules, "pycaw", SimpleNamespace(pycaw=fake_pycaw_mod))
+    monkeypatch.setitem(sys.modules, "pycaw.pycaw", fake_pycaw_mod)
+
+    backend = PycawVolumeBackend()
+    assert backend.get() == 42
+    backend.set(75)
+    assert ep.scalar == pytest.approx(0.75)
+    assert events == ["init", "uninit", "init", ("set", 0.75), "uninit"]
+
+
+def test_powershell_volume_backend_get_and_set(monkeypatch):
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, **kwargs):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="65\r\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    backend = PowerShellVolumeBackend("powershell")
+    assert backend.get() == 65
+    backend.set(30)
+    assert "[PuralAudio]::Get()" in seen[0][-1]
+    assert "[PuralAudio]::Set(0.3000f)" in seen[1][-1]

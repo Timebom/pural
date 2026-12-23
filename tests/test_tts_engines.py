@@ -39,18 +39,25 @@ def test_phonon_gets_the_config_and_returns_float32(monkeypatch):
     class FakeTTS:
         sample_rate = 24000
 
-        def __init__(self, model, **kwargs):
-            seen.update(kwargs, model=model)
+        def __init__(self, *args, **kwargs):
+            seen.clear()
+            seen.update(kwargs)
+            if args:
+                seen["model"] = args[0]
 
         def synth(self, text, voice=None):
             seen.update(text=text, used_voice=voice)
-            return np.zeros(3, dtype=np.float64)
+            return np.zeros((1, 3), dtype=np.float64)
 
     monkeypatch.setitem(sys.modules, "ptts", SimpleNamespace(TTS=FakeTTS))
+    # Default model is empty -> omits model arg so ptts downloads DEFAULT_MODEL from HF Hub
     samples, rate = create_tts(TTSSettings(engine="phonon")).synthesize("hi")
-    assert (samples.dtype, len(samples), rate) == (np.float32, 3, 24000)
-    assert seen == {"model": "models/tts/phonon", "lang": "en",
-                    "quant": "q8", "text": "hi", "used_voice": "Zoey"}
+    assert (samples.shape, samples.dtype, rate) == ((3,), np.float32, 24000)
+    assert seen == {"lang": "en", "quant": "q8", "text": "hi", "used_voice": "Zoey"}
+
+    # Explicit HF repo or local path is forwarded
+    create_tts(TTSSettings(engine="phonon", phonon={"model": "hf://gradium/phonon-31m-en"})).synthesize("ok")
+    assert seen["model"] == "hf://gradium/phonon-31m-en"
 
 
 def test_the_command_line_name_beats_the_config(monkeypatch):

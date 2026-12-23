@@ -56,15 +56,21 @@ class PiperTTS:
 
 
 class PhononTTS:
-    """Phonon through the ptts package. Downloads the model on first use or
-    provide the model directory path."""
+    """Phonon through the ptts package.
 
-    def __init__(self, model: str, voice: str = "Zoey", quant: str = "q8") -> None:
+    Empty model (default) or an 'hf://owner/name' URI downloads automatically from
+    Hugging Face Hub on first use; a local directory path loads offline."""
+
+    def __init__(self, model: str = "", voice: str = "Zoey", quant: str = "q8") -> None:
         import ptts
 
-        resolved = str(Path(model).expanduser()) if model.startswith("~") else model
-        self._voice = voice or None # None = the model's built-in voice 'default'
-        self._tts = ptts.TTS(resolved, lang="en", quant=quant)
+        self._voice = voice or None  # None = the model's built-in voice 'default'
+        model = model.strip()
+        if not model:
+            self._tts = ptts.TTS(lang="en", quant=quant)
+        else:
+            resolved = str(Path(model).expanduser()) if model.startswith("~") else model
+            self._tts = ptts.TTS(resolved, lang="en", quant=quant)
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         samples = self._tts.synth(text, voice=self._voice)

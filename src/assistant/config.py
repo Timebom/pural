@@ -50,8 +50,8 @@ class STTSettings(_Section):
 
 
 class PhononSettings(_Section):
-    model: str = "models/tts/phonon"
-    voice: str = "Zoey" # Zoey
+    model: str = ""  # empty = ptts.DEFAULT_MODEL (auto-downloads from HF Hub); or hf://... / local dir
+    voice: str = "Zoey"  # Zoey
     quant: str = "q8"
 
 

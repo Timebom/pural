@@ -474,9 +474,15 @@
 				{:else if cfg.tts.engine === 'phonon'}
 					<div class="sm:col-span-2">
 						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-model">
-							Phonon Model Path / ID
+							Phonon Model (blank = default HF Hub)
 						</label>
-						<input id="phonon-model" type="text" class="retro-input" bind:value={cfg.tts.phonon.model} />
+						<input
+							id="phonon-model"
+							type="text"
+							class="retro-input"
+							bind:value={cfg.tts.phonon.model}
+							placeholder="Blank = auto-download default Phonon 31M"
+						/>
 					</div>
 					<div>
 						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-voice">

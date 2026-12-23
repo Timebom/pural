@@ -202,12 +202,17 @@ def test_diagnostics_checks_selected_tts_engine(tmp_path):
     no_st = Probes(**{**_healthy_probes().__dict__, "has_module": lambda n: n != "supertonic"})
     assert _by_name(run_diagnostics(cfg_st, probes=no_st))["Supertonic TTS"].status == "fail"
 
-    # Phonon: uncached path -> warn; existing dir -> ok
+    # Phonon: default HF Hub -> ok; missing explicit local path -> fail; existing dir -> ok
+    cfg_ph_default = _healthy_settings(tmp_path).model_copy(
+        update={"tts": TTSSettings(engine="phonon")}
+    )
+    assert _by_name(run_diagnostics(cfg_ph_default, probes=_healthy_probes()))["Phonon TTS"].status == "ok"
+
     ph_dir = tmp_path / "ph"
     cfg_ph = _healthy_settings(tmp_path).model_copy(
         update={"tts": TTSSettings(engine="phonon", phonon=PhononSettings(model=str(ph_dir)))}
     )
-    assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "warn"
+    assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "fail"
     ph_dir.mkdir()
     assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "ok"
 

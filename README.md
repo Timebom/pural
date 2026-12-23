@@ -92,7 +92,7 @@ uv run assistant --factory-defaults      # Force default Whisper + Piper
 | **Alarms** | `"wake me up at 7 am every weekday"`, `"cancel my 7 am alarm"` | Linux, macOS, Windows (shared store + repeat) |
 | **Calendar View** | `"what's on my calendar tomorrow"`, `"what's my next event"` | Linux, macOS, Windows (local `.ics` files in `~/.assistant/calendars`) |
 | **Music Control** | `"play music"`, `"pause"`, `"next song"`, `"what's playing"` | Linux (`playerctl` or `dbus-send` MPRIS), macOS (`osascript` Music/Spotify) |
-| **System Volume** | `"set volume to 50"`, `"turn it up"`, `"quieter"` | Linux (`pactl`/`amixer`), macOS (`osascript`) |
+| **System Volume** | `"set volume to 50"`, `"turn it up"`, `"quieter"` | Linux (`pactl`/`amixer`), macOS (`osascript`), Windows (`pycaw`/PowerShell) |
 | **System Status** | `"how's my battery"`, `"my cpu usage"`, `"system status"` | Linux, macOS, Windows (`psutil`) |
 | **Calculator** | `"what's 12 times 3"`, `"two to the power of ten"` | Linux, macOS, Windows (safe AST parser) |
 | **Jokes** | `"tell me a joke"` | Linux, macOS, Windows |
@@ -155,8 +155,11 @@ VA_LIVE_BACKEND=lmstudio uv run pytest -m live -s
 # Frontend type-check and production bundle
 bun run --cwd ui check && bun run --cwd ui build
 
-# Build a portable PyInstaller bundle (dist/pural-<version>-<os>-<arch>.tar.gz)
+# Build a portable PyInstaller bundle:
+# Linux / macOS -> dist/pural-<version>-<os>-<arch>.tar.gz (+ .sha256)
 ./scripts/package.sh
+# Windows (PowerShell) -> dist\pural-<version>-windows-<arch>.zip (+ .sha256)
+.\scripts\package.ps1
 ```
 
 Portable bundles keep large model weights separate — on a fresh target machine, extract the archive and run `./pural --download-models` (or `./pural --download-models all`) once. No separate Python installation is required.

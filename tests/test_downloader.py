@@ -149,3 +149,29 @@ def test_main_cli_download_models_forwards_args(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["assistant", "--ui", "--download-models"])
     with pytest.raises(SystemExit):
         cli.main()
+
+
+def test_download_target_phonon_warms_voice(monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+
+    calls: list = []
+
+    class FakeTTS:
+        sample_rate = 24000
+
+        def __init__(self, *args, **kwargs):
+            calls.append(("init", args, kwargs))
+
+        def synth(self, text, voice=None):
+            calls.append(("synth", text, voice))
+            return np.zeros(4, dtype=np.float32)
+
+    monkeypatch.setitem(sys.modules, "ptts", SimpleNamespace(TTS=FakeTTS))
+    logs: list[str] = []
+    download_target("phonon", Settings(), log_fn=logs.append)
+    assert calls == [
+        ("init", (), {"lang": "en", "quant": "q8"}),
+        ("synth", "ready", "Zoey"),
+    ]
+    assert any("Phonon" in line for line in logs)
