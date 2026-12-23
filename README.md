@@ -51,11 +51,11 @@ uv sync
 bun install --cwd ui && bun run --cwd ui build
 
 # Download core offline models (Silero VAD, Piper default voice, openWakeWord)
-uv run pural-models
-# Or download everything (adds Kokoro, Whisper, Moonshine, Supertonic):
-# uv run pural-models --all
-# Or inspect what's already cached:
-uv run pural-models --list
+uv run assistant --download-models
+# Or choose specific models / download everything / check what is cached:
+# uv run assistant --download-models vad piper wake whisper moonshine
+# uv run assistant --download-models all
+uv run assistant --download-models list
 ```
 
 ### 3. Verify Your Setup
@@ -159,7 +159,7 @@ bun run --cwd ui check && bun run --cwd ui build
 ./scripts/package.sh
 ```
 
-Portable bundles keep large model weights separate — on a fresh target machine, extract the archive and run `python download_models.py` (or `pural-models`) once.
+Portable bundles keep large model weights separate — on a fresh target machine, extract the archive and run `./pural --download-models` (or `./pural --download-models all`) once. No separate Python installation is required.
 
 ---
 

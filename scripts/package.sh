@@ -62,4 +62,4 @@ echo "    Archive:  ${ARCHIVE}"
 if [ -f "$CHECKSUM" ]; then
     echo "    Checksum: ${CHECKSUM}"
 fi
-echo "    Models are kept separate — run 'pural-models' or 'python download_models.py' on target machine."
+echo "    Models are kept separate — run './pural --download-models' on target machine."

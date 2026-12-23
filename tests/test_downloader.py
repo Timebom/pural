@@ -125,3 +125,27 @@ def test_downloader_cli_list_and_unknown_target(tmp_path, capsys):
 
     with pytest.raises(SystemExit):
         main(["bogus"])
+
+
+def test_main_cli_download_models_forwards_args(monkeypatch, tmp_path):
+    from assistant import __main__ as cli
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr("assistant.downloader.main", lambda argv: seen.append(list(argv)))
+
+    cfg_path = str(tmp_path / "cfg.yaml")
+    for cli_args, expected in [
+        (["assistant", "--download-models"], []),
+        (["assistant", "--download-models", "vad", "whisper"], ["vad", "whisper"]),
+        (["assistant", "--download-models", "all", "--force"], ["--force", "--all"]),
+        (["assistant", "--download-models", "list", "--config", cfg_path], ["--config", cfg_path, "--list"]),
+    ]:
+        seen.clear()
+        monkeypatch.setattr(sys, "argv", cli_args)
+        cli.main()
+        assert seen == [expected]
+
+    # Mutually exclusive with --ui
+    monkeypatch.setattr(sys, "argv", ["assistant", "--ui", "--download-models"])
+    with pytest.raises(SystemExit):
+        cli.main()

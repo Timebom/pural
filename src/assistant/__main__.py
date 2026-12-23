@@ -10,6 +10,29 @@ from assistant.speaker import Speaker
 from assistant.tts import DEFAULT_ENGINE, ENGINES, create_tts, describe_engines
 
 
+def _run_download_models(
+    names: list[str],
+    config_path: str | None = None,
+    force: bool = False,
+) -> None:
+    from assistant.downloader import main as download_main
+
+    argv: list[str] = []
+    if config_path is not None:
+        argv.extend(["--config", config_path])
+    if force:
+        argv.append("--force")
+
+    lowered = [n.lower() for n in names]
+    if "list" in lowered:
+        argv.append("--list")
+    elif "all" in lowered:
+        argv.append("--all")
+    else:
+        argv.extend(lowered)
+    download_main(argv)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="assistant")
     mode = parser.add_mutually_exclusive_group()
@@ -17,6 +40,14 @@ def main() -> None:
     mode.add_argument("--wake", action="store_true", help="always listening")
     mode.add_argument("--status", action="store_true", help="check tools, models, audio, and LLM status")
     mode.add_argument("--ui", action="store_true", help="start localhost API & Web UI server")
+    mode.add_argument(
+        "--download-models",
+        nargs="*",
+        default=None,
+        metavar="MODEL",
+        help="download offline models (default: vad piper wake; or pass names, 'all', or 'list')",
+    )
+    parser.add_argument("--force", action="store_true", help="re-download models even if already cached")
     parser.add_argument("--config", help="path to a YAML settings file")
     parser.add_argument("--host", default="127.0.0.1", help="host to bind in --ui mode (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="port to bind in --ui mode (default: 8765)")
@@ -33,6 +64,10 @@ def main() -> None:
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(asctime)s %(name)s: %(message)s"
     )
+
+    if args.download_models is not None:
+        _run_download_models(args.download_models, config_path=args.config, force=args.force)
+        return
 
     try:
         cfg = load_settings(args.config)
