@@ -24,6 +24,18 @@ echo "==> Building portable PyInstaller bundle..."
 uv run --group packaging pyinstaller --noconfirm --clean packaging/pural.spec
 
 BUNDLE_DIR="dist/pural"
+
+echo "==> Verifying bundled runtime data..."
+for required in \
+    "${BUNDLE_DIR}/_internal/piper/espeak-ng-data/phontab" \
+    "${BUNDLE_DIR}/_internal/espeakng_loader/espeak-ng-data/phontab" \
+    "${BUNDLE_DIR}/_internal/ui/dist/index.html"; do
+    if [ ! -f "$required" ]; then
+        echo "ERROR: missing required bundled asset: $required" >&2
+        exit 1
+    fi
+done
+
 cp src/config.yaml "${BUNDLE_DIR}/config.example.yaml"
 cp scripts/download_models.py "${BUNDLE_DIR}/download_models.py"
 cp LICENSE "${BUNDLE_DIR}/LICENSE"

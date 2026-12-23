@@ -1,4 +1,5 @@
 import io
+import sys
 import wave
 from collections.abc import Callable
 from pathlib import Path
@@ -11,6 +12,22 @@ from assistant.interfaces import TTS
 DEFAULT_ENGINE = "piper" # factory default
 
 
+def _resolve_piper_espeak_dir(default_dir: Path | None = None) -> Path | None:
+    """Locate a valid espeak-ng-data directory containing phontab (works in PyInstaller bundles)."""
+    candidates: list[Path] = []
+    if default_dir is not None:
+        candidates.append(Path(default_dir))
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        base = Path(meipass)
+        candidates.append(base / "piper" / "espeak-ng-data")
+        candidates.append(base / "espeakng_loader" / "espeak-ng-data")
+    for candidate in candidates:
+        if (candidate / "phontab").is_file():
+            return candidate
+    return None
+
+
 class PiperTTS:
     """Satisfies the TTS protocol: synthesize(text) -> (float32 samples, rate)."""
 
@@ -19,7 +36,13 @@ class PiperTTS:
         if not path.exists():
             raise FileNotFoundError(f"Piper voice not found: {path}")
         from piper import PiperVoice
-        self._voice = PiperVoice.load(str(path)) # slow: load once, reuse
+        from piper.phonemize_espeak import ESPEAK_DATA_DIR
+
+        espeak_dir = _resolve_piper_espeak_dir(Path(ESPEAK_DATA_DIR))
+        if espeak_dir is not None:
+            self._voice = PiperVoice.load(str(path), espeak_data_dir=espeak_dir)
+        else:
+            self._voice = PiperVoice.load(str(path))  # slow: load once, reuse
 
     def synthesize(self, text: str) -> tuple[np.ndarray, int]:
         buffer = io.BytesIO()

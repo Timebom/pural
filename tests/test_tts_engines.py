@@ -143,3 +143,19 @@ def test_kokoro_flattens_audio_and_supertonic_expands_tilde(monkeypatch, tmp_pat
     monkeypatch.setitem(sys.modules, "supertonic", SimpleNamespace(TTS=FakeST))
     create_tts(TTSSettings(engine="supertonic", supertonic={"model_dir": "~/my-supertonic"}))
     assert not seen_dir["dir"].startswith("~") and seen_dir["dir"].endswith("my-supertonic")
+
+
+def test_resolve_piper_espeak_dir_handles_pyinstaller_meipass(monkeypatch, tmp_path):
+    missing = tmp_path / "nope"
+    meipass = tmp_path / "bundle"
+    loader_data = meipass / "espeakng_loader" / "espeak-ng-data"
+    loader_data.mkdir(parents=True)
+    (loader_data / "phontab").write_bytes(b"p")
+
+    monkeypatch.setattr(sys, "_MEIPASS", str(meipass), raising=False)
+    assert tts._resolve_piper_espeak_dir(missing) == loader_data
+
+    piper_data = meipass / "piper" / "espeak-ng-data"
+    piper_data.mkdir(parents=True)
+    (piper_data / "phontab").write_bytes(b"p")
+    assert tts._resolve_piper_espeak_dir(missing) == piper_data
