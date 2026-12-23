@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import sys
 import threading
 from collections import deque
 from collections.abc import Callable
@@ -308,12 +309,14 @@ class _ServerState:
                     target=self._run_wake_loop, args=(stop_ev,), name="ui-wake", daemon=True
                 )
                 self._wake_thread = thread
+                # Announce before starting: the loop can send its first messages at once,
+                # and clients must hear "wake is on" first.
+                self.hub.broadcast_threadsafe({
+                    "type": "wake",
+                    "enabled": True,
+                    "phrase": self.wake_phrase,
+                })
                 thread.start()
-            self.hub.broadcast_threadsafe({
-                "type": "wake",
-                "enabled": True,
-                "phrase": self.wake_phrase,
-            })
             return True
 
         thread_to_join: threading.Thread | None = None
@@ -713,6 +716,16 @@ def create_app(
     return app
 
 
+def _default_static_dir() -> Path | None:
+    """Locate the built Svelte UI bundle in source checkouts or PyInstaller bundles."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    candidates = []
+    if meipass:
+        candidates.append(Path(meipass) / "ui" / "dist")
+    candidates.append(Path(__file__).resolve().parents[2] / "ui" / "dist")
+    return next((c for c in candidates if c.is_dir()), None)
+
+
 def run_server(
     cfg: Settings,
     *,
@@ -725,8 +738,7 @@ def run_server(
     import uvicorn
 
     if static_dir is None:
-        candidate = Path(__file__).resolve().parents[2] / "ui" / "dist"
-        static_dir = candidate if candidate.is_dir() else None
+        static_dir = _default_static_dir()
     app = create_app(cfg, config_path=config_path, static_dir=static_dir)
     print(f"Pural API listening on http://{host}:{port} (Ctrl+C to quit)")
     uvicorn.run(app, host=host, port=port, log_level="warning")

@@ -37,8 +37,6 @@ SEEN = [
     ("look up the history of the telephone online", "web_search"),
     ("google the latest python release", "web_search"),
     ("who invented the telephone", "chat_reply"), ("why is the sky blue", "chat_reply"),
-]
-FRESH = [
     ("what time does the library open", "chat_reply"),
     ("what day does the store close", "chat_reply"),
     ("get me up at six thirty tomorrow", "set_alarm"),
@@ -53,7 +51,19 @@ FRESH = [
     ("how much storage does a PlayStation 5 have", "chat_reply"),
     ("how much memory does the human brain have", "chat_reply"),
     ("what's a good alarm clock to buy", "chat_reply"),
-    ("shut the computer down for me", "chat_reply")
+    ("shut the computer down for me", "chat_reply"),
+]
+FRESH = [
+    ("put the music back on", "play_music"),
+    ("hold the tunes for a moment", "pause_music"),
+    ("I'm not feeling this track, skip it", "next_track"),
+    ("go back and replay the previous song", "previous_track"),
+    ("who is singing this track right now", "now_playing"),
+    ("am I free tomorrow afternoon", "get_calendar"),
+    ("what meetings do I have lined up this week", "get_calendar"),
+    ("when is my next appointment", "get_calendar"),
+    ("who invented the Gregorian calendar", "chat_reply"),
+    ("what's playing at the movie theater tonight", "chat_reply"),
 ]
 
 BACKEND = os.environ.get("VA_LIVE_BACKEND", "ollama")

@@ -34,7 +34,21 @@ class AssistantEvent:
 EventListener = Callable[[AssistantEvent], None]
 
 
-def _build_engine(cfg: Settings, rules: IntentEngine) -> tuple[IntentEngine, str | None]:
+def _warm_backend(backend) -> None:
+    """Send a tiny background request so Ollama/LM Studio loads weights before the first utterance."""
+    from assistant.llm.base import LLMError, Message
+    try:
+        backend.chat([Message("user", "ok")])
+    except (LLMError, Exception) as e:
+        log.debug("LLM warmup skipped: %s", e)
+
+
+def _build_engine(
+    cfg: Settings,
+    rules: IntentEngine,
+    *,
+    warm_llm: bool = True,
+) -> tuple[IntentEngine, str | None]:
     """Build the intent engine from settings. Returns (engine, llm_problem_or_None)."""
     if not cfg.llm.enabled:
         return rules, None
@@ -46,6 +60,8 @@ def _build_engine(cfg: Settings, rules: IntentEngine) -> tuple[IntentEngine, str
     problem = backend.check()
     if problem:
         return rules, problem
+    if warm_llm:
+        threading.Thread(target=_warm_backend, args=(backend,), name="llm-warmup", daemon=True).start()
     return ChainEngine(rules, LLMEngine(backend, cfg.llm.history_turns)), None
 
 

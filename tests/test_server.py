@@ -1,8 +1,9 @@
 import threading
+import time
 
-from fastapi.testclient import TestClient
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from assistant.config import (
     ConfigError,
@@ -389,3 +390,33 @@ def test_voice_capture_uses_create_stt_and_closes_on_switch(monkeypatch):
 
     vc.close()
     assert closed == ["whisper", "moonshine"]
+
+
+def test_wake_enabled_is_announced_before_the_wake_loop_speaks(tmp_path, monkeypatch):
+    """Slows down the thread that enables wake mode, so a wrong order fails every time."""
+    utterances = iter(["what time is it"])
+
+    def fake_wake(ctrl, cfg, stop_event):
+        text = next(utterances, "")
+        if not text:
+            stop_event.wait(timeout=2.0)
+        return text
+
+    real_start = threading.Thread.start
+
+    def slow_start(thread):
+        real_start(thread)
+        if thread.name == "ui-wake":
+            time.sleep(0.2)  # long enough for the wake loop to run a whole turn
+
+    app, _, _ = _make_app(tmp_path, wake_runner=fake_wake)
+    state = app.state.server
+    sent: list[str] = []
+    monkeypatch.setattr(state.hub, "broadcast_threadsafe", lambda p: sent.append(p["type"]))
+    monkeypatch.setattr(threading.Thread, "start", slow_start)
+    try:
+        state.set_wake(True)
+        assert "user" in sent  # the loop really did run during the pause
+        assert sent.index("wake") < sent.index("user")
+    finally:
+        state.close()
