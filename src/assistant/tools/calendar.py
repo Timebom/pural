@@ -59,8 +59,8 @@ def _default_tz() -> tzinfo:
 
 
 def _unfold(text: str) -> list[str]:
-    """Unfold RFC 5545 continuation lines (CRLF/LF followed by a single space or tab)."""
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    """Unfold RFC 5545 continuation lines (handles LF, CRLF, CR, and Windows-doubled CRCRLF)."""
+    normalized = re.sub(r"\r+\n", "\n", text).replace("\r", "\n")
     unfolded = re.sub(r"\n[ \t]", "", normalized)
     return [line for line in unfolded.split("\n") if line]
 

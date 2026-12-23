@@ -99,6 +99,7 @@ for pkg in (
     "ptts",
     "pycaw",
     "comtypes",
+    "tzdata",
 ):
     if _pkg_dir(pkg) is None:
         continue

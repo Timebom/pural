@@ -48,7 +48,7 @@ def fake_moonshine(monkeypatch):
             seen["closed"] += 1
 
     def get_model(language, arch, cache_root):
-        seen.update(language=language, root=str(cache_root))
+        seen.update(language=language, root=cache_root.as_posix())
         return "/models/x", arch
 
     monkeypatch.setitem(sys.modules, "moonshine_voice", SimpleNamespace(

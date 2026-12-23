@@ -57,6 +57,10 @@ def test_parse_ics_handles_folding_escaping_valarm_cancelled_and_duration():
         ("Morning Standup", datetime(2026, 10, 29, 9, 30), datetime(2026, 10, 29, 10, 0), ""),
         ("Design Review, Part 2", datetime(2026, 10, 29, 16, 30), datetime(2026, 10, 29, 17, 15), "Room 4B"),
     ]
+    # Also survive Windows-doubled CRCRLF line endings on folded lines
+    doubled = SAMPLE_ICS.replace("\r\n", "\r\r\n")
+    events_doubled = parse_ics(doubled, datetime(2026, 10, 29, 0, 0), datetime(2026, 10, 30, 0, 0), IST)
+    assert [e.title for e in events_doubled] == ["Morning Standup", "Design Review, Part 2"]
 
 
 def test_parse_ics_timezones_and_unknown_tzid_fallback():
@@ -158,7 +162,7 @@ def test_calendar_view_missing_or_empty_folder(tmp_path):
 
 def test_calendar_view_today_tomorrow_week_and_next(tmp_path):
     cal_file = tmp_path / "personal.ics"
-    cal_file.write_text(SAMPLE_ICS, encoding="utf-8")
+    cal_file.write_text(SAMPLE_ICS, encoding="utf-8", newline="")
     cal = CalendarView(cal_file, now=lambda: NOW, local_tz=IST)
 
     today = cal.get_calendar({})
