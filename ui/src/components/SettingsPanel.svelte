@@ -1,13 +1,34 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fetchAudioDevices, fetchConfig, fetchModels, patchConfig } from '../lib/api';
-	import type { AssistantSettings, AudioDevice, LLMBackendKind, TTSEngineKind } from '../lib/types';
+	import type {
+		AssistantSettings,
+		AudioDevice,
+		LLMBackendKind,
+		MoonshineModelKind,
+		STTEngineKind,
+		TTSEngineKind,
+	} from '../lib/types';
 
 	const TTS_ENGINES: { id: TTSEngineKind; label: string }[] = [
 		{ id: 'piper', label: 'PIPER' },
 		{ id: 'phonon', label: 'PHONON' },
 		{ id: 'supertonic', label: 'SUPERTONIC' },
 		{ id: 'kokoro', label: 'KOKORO' },
+	];
+
+	const STT_ENGINES: { id: STTEngineKind; label: string }[] = [
+		{ id: 'whisper', label: 'WHISPER' },
+		{ id: 'moonshine', label: 'MOONSHINE' },
+	];
+
+	const MOONSHINE_MODELS: MoonshineModelKind[] = [
+		'tiny',
+		'base',
+		'tiny_streaming',
+		'base_streaming',
+		'small_streaming',
+		'medium_streaming',
 	];
 
 	let loading = $state(true);
@@ -82,6 +103,17 @@
 					command_silence: Number(cfg.vad.command_silence),
 					answer_silence: Number(cfg.vad.answer_silence),
 					threshold: Number(cfg.vad.threshold),
+				},
+				stt: {
+					engine: cfg.stt.engine,
+					model: cfg.stt.model.trim(),
+					download_root: cfg.stt.download_root.trim(),
+					device: cfg.stt.device.trim(),
+					compute_type: cfg.stt.compute_type.trim(),
+					moonshine: {
+						model: cfg.stt.moonshine.model,
+						download_root: cfg.stt.moonshine.download_root.trim(),
+					},
 				},
 				tts: {
 					engine: cfg.tts.engine,
@@ -359,6 +391,58 @@
 						bind:value={cfg.vad.answer_silence}
 					/>
 				</div>
+
+				<!-- Speech Recognition (STT) -->
+				<div class="sm:col-span-2 pt-2">
+					<span class="mb-1.5 block text-xs font-bold uppercase text-text-sub">
+						Speech Recognition (STT)
+					</span>
+					<div class="grid grid-cols-2 gap-2">
+						{#each STT_ENGINES as eng}
+							<button
+								type="button"
+								class={`retro-btn-sm py-2 ${cfg.stt.engine === eng.id ? 'bg-retro-blue/45' : ''}`}
+								onclick={() => {
+									if (cfg) cfg.stt.engine = eng.id;
+								}}
+							>
+								{eng.label}
+							</button>
+						{/each}
+					</div>
+				</div>
+
+				{#if cfg.stt.engine === 'whisper'}
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="whisper-model">
+							Whisper Model
+						</label>
+						<input id="whisper-model" type="text" class="retro-input" bind:value={cfg.stt.model} />
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="whisper-root">
+							Whisper Cache Dir
+						</label>
+						<input id="whisper-root" type="text" class="retro-input" bind:value={cfg.stt.download_root} />
+					</div>
+				{:else}
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="moonshine-model">
+							Moonshine Model
+						</label>
+						<select id="moonshine-model" class="retro-input" bind:value={cfg.stt.moonshine.model}>
+							{#each MOONSHINE_MODELS as m}
+								<option value={m}>{m}</option>
+							{/each}
+						</select>
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="moonshine-root">
+							Moonshine Cache Dir
+						</label>
+						<input id="moonshine-root" type="text" class="retro-input" bind:value={cfg.stt.moonshine.download_root} />
+					</div>
+				{/if}
 
 				<!-- Speech Engine (TTS) -->
 				<div class="sm:col-span-2 pt-2">

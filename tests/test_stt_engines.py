@@ -36,29 +36,41 @@ def fake_moonshine(monkeypatch):
 
     class FakeTranscriber:
         def __init__(self, model_path, model_arch):
-            seen.update(path=model_path, arch=model_arch)
+            seen.update(path=model_path, arch=model_arch, closed=0)
 
         def transcribe_without_streaming(self, audio, sample_rate):
             seen.update(samples=len(audio), rate=sample_rate)
-            lines = [SimpleNamespace(text=" set a timer "), SimpleNamespace(text=""),
+            lines = [SimpleNamespace(text=" set a timer "), SimpleNamespace(text="   "),
                      SimpleNamespace(text="for five minutes.")]
-            return SimpleNamespace(lines=lines[:1] + lines[2:])
+            return SimpleNamespace(lines=lines)
+
+        def close(self):
+            seen["closed"] += 1
 
     def get_model(language, arch, cache_root):
         seen.update(language=language, root=str(cache_root))
         return "/models/x", arch
 
     monkeypatch.setitem(sys.modules, "moonshine_voice", SimpleNamespace(
-        ModelArch={"BASE": "base-arch", "TINY": "tiny-arch"},
+        ModelArch={"BASE": "base-arch", "TINY": "tiny-arch", "BASE_STREAMING": "base-stream-arch"},
         Transcriber=FakeTranscriber, get_model_for_language=get_model))
     return seen
 
 
-def test_moonshine_joins_lines(fake_moonshine):
+def test_moonshine_joins_lines_without_blank_gaps_and_closes(fake_moonshine):
     engine = stt.create_stt(STTSettings(engine="moonshine"))
     assert engine.transcribe(np.zeros(16_000, np.float32)) == "set a timer for five minutes."
     assert fake_moonshine == {"language": "en", "root": "models/moonshine", "path": "/models/x",
-                              "arch": "base-arch", "samples": 16_000, "rate": 16_000}
+                              "arch": "base-arch", "samples": 16_000, "rate": 16_000, "closed": 0}
+    engine.close()
+    engine.close()  # idempotent
+    assert fake_moonshine["closed"] == 1
+
+
+def test_moonshine_accepts_base_streaming(fake_moonshine):
+    cfg = STTSettings(engine="moonshine", moonshine={"model": "base_streaming"})
+    stt.create_stt(cfg)
+    assert fake_moonshine["arch"] == "base-stream-arch"
 
 
 def test_moonshine_skips_tiny_clips(fake_moonshine):

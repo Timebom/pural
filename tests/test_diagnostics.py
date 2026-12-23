@@ -5,6 +5,7 @@ from assistant.config import (
     CalendarSettings,
     KokoroSettings,
     LLMSettings,
+    MoonshineSettings,
     PhononSettings,
     PowerSettings,
     RemindersSettings,
@@ -209,3 +210,16 @@ def test_diagnostics_checks_selected_tts_engine(tmp_path):
     assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "warn"
     ph_dir.mkdir()
     assert _by_name(run_diagnostics(cfg_ph, probes=_healthy_probes()))["Phonon TTS"].status == "ok"
+
+
+def test_diagnostics_checks_selected_stt_engine(tmp_path):
+    ms_dir = tmp_path / "moonshine"
+    cfg_ms = _healthy_settings(tmp_path).model_copy(
+        update={"stt": STTSettings(engine="moonshine", moonshine=MoonshineSettings(download_root=ms_dir))}
+    )
+    assert _by_name(run_diagnostics(cfg_ms, probes=_healthy_probes()))["Moonshine STT"].status == "warn"
+    ms_dir.mkdir()
+    (ms_dir / "model.ort").write_bytes(b"m")
+    assert _by_name(run_diagnostics(cfg_ms, probes=_healthy_probes()))["Moonshine STT"].status == "ok"
+    no_ms = Probes(**{**_healthy_probes().__dict__, "has_module": lambda n: n != "moonshine_voice"})
+    assert _by_name(run_diagnostics(cfg_ms, probes=no_ms))["Moonshine STT"].status == "fail"

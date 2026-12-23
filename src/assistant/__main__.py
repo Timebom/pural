@@ -43,9 +43,11 @@ def main() -> None:
         tts_name, stt_name = DEFAULT_ENGINE, stt_menu.DEFAULT_ENGINE
     else:
         tts_name, stt_name = args.tts or cfg.tts.engine, args.stt or cfg.stt.engine
-    effective_cfg = (
-        cfg if tts_name == cfg.tts.engine
-        else cfg.model_copy(update={"tts": cfg.tts.model_copy(update={"engine": tts_name})})
+    effective_cfg = cfg.model_copy(
+        update={
+            "tts": cfg.tts.model_copy(update={"engine": tts_name}),
+            "stt": cfg.stt.model_copy(update={"engine": stt_name}),
+        }
     )
 
     if args.list_engines:
@@ -86,9 +88,9 @@ def main() -> None:
         print(f"LLM disabled: {controller.llm_problem}")
 
     voice_mode = args.voice or args.wake
+    stt = None
     if voice_mode:  # heavy imports only when needed
         from assistant.runtime import listen_once, wake_turn
-        from assistant.stt import FasterWhisperSTT
         from assistant.vad import SileroVAD
         from assistant.wakeword import WakeWordDetector
         device = cfg.audio.input_device
@@ -98,8 +100,11 @@ def main() -> None:
             "preroll_frames": cfg.vad.preroll_frames,
         }
         vad = SileroVAD(cfg.vad.path, threshold=cfg.vad.threshold)
-        stt = FasterWhisperSTT(cfg.stt.model, cfg.stt.download_root,
-            cfg.stt.device, cfg.stt.compute_type)
+        try:
+            stt = stt_menu.create_stt(effective_cfg.stt, stt_name)
+        except (ValueError, FileNotFoundError, ImportError, OSError, RuntimeError) as e:
+            controller.close()
+            sys.exit(f"Could not start the '{stt_name}' speech recognition engine: {e}")
         if args.wake:
             detector = WakeWordDetector(cfg.wake.phrase, cfg.wake.threshold,
                 cfg.wake.cooldown_seconds)
@@ -184,6 +189,9 @@ def main() -> None:
             except (EOFError, KeyboardInterrupt):
                 break
     finally:
+        close_stt = getattr(stt, "close", None)
+        if callable(close_stt):
+            close_stt()
         for message in controller.close():
             print(f"\nassistant> {message}")
 

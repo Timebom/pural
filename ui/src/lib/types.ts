@@ -6,6 +6,16 @@ export type LLMBackendKind = 'ollama' | 'lmstudio';
 
 export type TTSEngineKind = 'piper' | 'phonon' | 'supertonic' | 'kokoro';
 
+export type STTEngineKind = 'whisper' | 'moonshine';
+
+export type MoonshineModelKind =
+	| 'tiny'
+	| 'base'
+	| 'tiny_streaming'
+	| 'base_streaming'
+	| 'small_streaming'
+	| 'medium_streaming';
+
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';
 	text: string;
@@ -124,6 +134,11 @@ export interface AssistantSettings {
 		cooldown_seconds: number;
 	};
 	stt: {
+		engine: STTEngineKind;
+		moonshine: {
+			model: MoonshineModelKind;
+			download_root: string;
+		};
 		model: string;
 		download_root: string;
 		device: string;

@@ -97,35 +97,51 @@ class _WebSocketHub:
 
 
 class _VoiceCapture:
-    """Lazy-loaded push-to-talk and wake-word capture (Silero VAD + Whisper + openWakeWord)."""
+    """Lazy-loaded push-to-talk and wake-word capture (Silero VAD + STT + openWakeWord)."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._vad = None
         self._stt = None
-        self._loaded_key: tuple[str, str, str, str, str] | None = None
+        self._loaded_key: tuple[Any, ...] | None = None
         self._detector = None
         self._detector_key: tuple[str, float, float] | None = None
 
     def _ensure_loaded(self, cfg: Settings):
         key = (
             str(cfg.vad.path),
+            cfg.vad.threshold,
+            cfg.stt.engine,
             cfg.stt.model,
             str(cfg.stt.download_root),
             cfg.stt.device,
             cfg.stt.compute_type,
+            cfg.stt.moonshine.model,
+            str(cfg.stt.moonshine.download_root),
         )
         if self._loaded_key == key and self._vad is not None and self._stt is not None:
             return self._vad, self._stt
-        from assistant.stt import FasterWhisperSTT
+        from assistant.stt import create_stt
         from assistant.vad import SileroVAD
 
+        old_stt = self._stt
         self._vad = SileroVAD(cfg.vad.path, threshold=cfg.vad.threshold)
-        self._stt = FasterWhisperSTT(
-            cfg.stt.model, cfg.stt.download_root, cfg.stt.device, cfg.stt.compute_type
-        )
+        self._stt = create_stt(cfg.stt)
         self._loaded_key = key
+        close_fn = getattr(old_stt, "close", None)
+        if callable(close_fn):
+            close_fn()
         return self._vad, self._stt
+
+    def close(self) -> None:
+        with self._lock:
+            old_stt = self._stt
+            self._stt = None
+            self._vad = None
+            self._loaded_key = None
+            close_fn = getattr(old_stt, "close", None)
+            if callable(close_fn):
+                close_fn()
 
     def _ensure_detector(self, cfg: Settings):
         key = (cfg.wake.phrase, cfg.wake.threshold, cfg.wake.cooldown_seconds)
@@ -425,6 +441,9 @@ class _ServerState:
         self.set_wake(False)
         self._unsubscribe()
         self.controller.close()
+        close_voice = getattr(self.voice_capture, "close", None)
+        if callable(close_voice):
+            close_voice()
 
 
 def create_app(

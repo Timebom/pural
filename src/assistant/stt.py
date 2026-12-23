@@ -22,7 +22,10 @@ class FasterWhisperSTT:
         from faster_whisper import WhisperModel
 
         self._model = WhisperModel(
-            model, device=device, compute_type=compute_type, download_root=str(download_root)
+            model,
+            device=device,
+            compute_type=compute_type,
+            download_root=str(Path(download_root).expanduser()),
         )
 
     def transcribe(self, audio: np.ndarray) -> str:
@@ -33,7 +36,7 @@ class FasterWhisperSTT:
             audio, language="en", beam_size=1
         )
         # `segments` is a lazy generator: the real work happens as we iterate.
-        return " ".join(seg.text.strip() for seg in segments).strip()
+        return " ".join(t for seg in segments if (t := seg.text.strip()))
 
 
 class MoonshineSTT:
@@ -56,7 +59,21 @@ class MoonshineSTT:
             return ""
         # The whole clip at once: our VAD has already found where it ends.
         transcript = self._transcriber.transcribe_without_streaming(audio.tolist(), 16_000)
-        return " ".join(line.text.strip() for line in transcript.lines).strip()
+        return " ".join(t for line in transcript.lines if (t := line.text.strip()))
+
+    def close(self) -> None:
+        transcriber = getattr(self, "_transcriber", None)
+        if transcriber is not None:
+            self._transcriber = None
+            close_fn = getattr(transcriber, "close", None)
+            if callable(close_fn):
+                close_fn()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            pass
 
 
 def _whisper(cfg: STTSettings) -> STT:

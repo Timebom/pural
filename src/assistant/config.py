@@ -34,7 +34,9 @@ class WakeSettings(_Section):
 
 
 class MoonshineSettings(_Section):
-    model: Literal["tiny", "base", "tiny_streaming", "small_streaming", "medium_streaming"] = "base"
+    model: Literal[
+        "tiny", "base", "tiny_streaming", "base_streaming", "small_streaming", "medium_streaming"
+    ] = "base"
     download_root: Path = Path("models/moonshine")
 
 

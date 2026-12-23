@@ -162,6 +162,32 @@ def _check_tts(cfg: Settings, probes: Probes) -> CheckResult:
     return CheckResult("Models", "TTS", "fail", f"unknown TTS engine: {engine}")
 
 
+def _check_stt(cfg: Settings, probes: Probes) -> CheckResult:
+    engine = cfg.stt.engine
+    if engine == "whisper":
+        if not probes.has_module("faster_whisper"):
+            return CheckResult("Models", "Whisper STT", "fail", "faster-whisper not installed")
+        root = cfg.stt.download_root.expanduser()
+        has_cache = root.is_dir() and any(root.iterdir())
+        summary = f"{cfg.stt.model} ({cfg.stt.device}/{cfg.stt.compute_type})"
+        if has_cache:
+            return CheckResult("Models", "Whisper STT", "ok", f"{summary}, cached in {root}")
+        return CheckResult("Models", "Whisper STT", "warn", f"{summary}, not yet cached in {root}")
+
+    if engine == "moonshine":
+        if not probes.has_module("moonshine_voice"):
+            return CheckResult("Models", "Moonshine STT", "fail", "moonshine-voice not installed")
+        m = cfg.stt.moonshine
+        root = m.download_root.expanduser()
+        has_cache = root.is_dir() and any(root.iterdir())
+        summary = f"model={m.model}"
+        if has_cache:
+            return CheckResult("Models", "Moonshine STT", "ok", f"{summary}, cached in {root}")
+        return CheckResult("Models", "Moonshine STT", "warn", f"{summary}, not yet cached in {root}")
+
+    return CheckResult("Models", "STT", "fail", f"unknown STT engine: {engine}")
+
+
 def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
     results: list[CheckResult] = []
 
@@ -172,19 +198,7 @@ def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
         results.append(CheckResult("Models", "Silero VAD", "fail", f"missing: {vad_path}"))
 
     results.append(_check_tts(cfg, probes))
-
-    if not probes.has_module("faster_whisper"):
-        results.append(CheckResult("Models", "Whisper STT", "fail", "faster-whisper not installed"))
-    else:
-        root = cfg.stt.download_root.expanduser()
-        has_cache = root.is_dir() and any(root.iterdir())
-        summary = f"{cfg.stt.model} ({cfg.stt.device}/{cfg.stt.compute_type})"
-        if has_cache:
-            results.append(CheckResult("Models", "Whisper STT", "ok", f"{summary}, cached in {root}"))
-        else:
-            results.append(
-                CheckResult("Models", "Whisper STT", "warn", f"{summary}, not yet cached in {root}")
-            )
+    results.append(_check_stt(cfg, probes))
 
     if probes.has_module("openwakeword"):
         results.append(

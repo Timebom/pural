@@ -351,3 +351,41 @@ def test_default_controller_factory_uses_create_tts(monkeypatch, tmp_path):
         assert ctrl.muted is False
     finally:
         ctrl.close()
+
+
+def test_voice_capture_uses_create_stt_and_closes_on_switch(monkeypatch):
+    from assistant.config import STTSettings
+    from assistant.server import _VoiceCapture
+
+    created: list[str] = []
+    closed: list[str] = []
+
+    class DummySTT:
+        def __init__(self, engine: str) -> None:
+            self.engine = engine
+
+        def transcribe(self, audio):
+            return ""
+
+        def close(self) -> None:
+            closed.append(self.engine)
+
+    monkeypatch.setattr("assistant.vad.SileroVAD", lambda path, threshold: object())
+    monkeypatch.setattr(
+        "assistant.stt.create_stt",
+        lambda stt_cfg: (created.append(stt_cfg.engine), DummySTT(stt_cfg.engine))[1],
+    )
+
+    vc = _VoiceCapture()
+    cfg_w = Settings(stt=STTSettings(engine="whisper"))
+    cfg_m = Settings(stt=STTSettings(engine="moonshine"))
+
+    vc._ensure_loaded(cfg_w)
+    vc._ensure_loaded(cfg_w)  # cached
+    assert created == ["whisper"] and closed == []
+
+    vc._ensure_loaded(cfg_m)  # switches engine and closes old STT
+    assert created == ["whisper", "moonshine"] and closed == ["whisper"]
+
+    vc.close()
+    assert closed == ["whisper", "moonshine"]
