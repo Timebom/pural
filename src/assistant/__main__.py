@@ -2,6 +2,7 @@ import argparse
 import logging
 import sys
 
+import assistant.stt as stt_menu
 from assistant.audio import SAMPLE_RATE, chime, play
 from assistant.config import ConfigError, load_settings
 from assistant.controller import AssistantController, AssistantEvent
@@ -20,11 +21,14 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1", help="host to bind in --ui mode (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="port to bind in --ui mode (default: 8765)")
     parser.add_argument("--verbose", action="store_true", help="show timing logs")
-    engine = parser.add_mutually_exclusive_group()
-    engine.add_argument("--tts", choices=list(ENGINES), help="speech engine for this run")
-    engine.add_argument("--factory-defaults", action="store_true", help="ignore the engine chosen in the settings file")
+    parser.add_argument("--tts", choices=list(ENGINES), help="speech engine for this run")
+    parser.add_argument("--stt", choices=list(stt_menu.ENGINES), help="recognition engine for this run")
+    parser.add_argument("--factory-defaults", action="store_true", help="ignore the engine chosen in the settings file")
     parser.add_argument("--list-engines", action="store_true", help="show the speech engines and quit")
     args = parser.parse_args()
+    if args.factory_defaults and (args.tts or args.stt):
+        parser.error("--factory-defaults cannot be combined with --tts or --stt")
+
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(asctime)s %(name)s: %(message)s"
@@ -35,7 +39,10 @@ def main() -> None:
     except ConfigError as e:
         sys.exit(f"Could not load settings: {e}")
 
-    tts_name = DEFAULT_ENGINE if args.factory_defaults else (args.tts or cfg.tts.engine)
+    if args.factory_defaults:
+        tts_name, stt_name = DEFAULT_ENGINE, stt_menu.DEFAULT_ENGINE
+    else:
+        tts_name, stt_name = args.tts or cfg.tts.engine, args.stt or cfg.stt.engine
     effective_cfg = (
         cfg if tts_name == cfg.tts.engine
         else cfg.model_copy(update={"tts": cfg.tts.model_copy(update={"engine": tts_name})})
@@ -43,6 +50,7 @@ def main() -> None:
 
     if args.list_engines:
         print(describe_engines(tts_name))
+        print(stt_menu.describe_engines(stt_name))
         return
 
     if args.status:

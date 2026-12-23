@@ -24,6 +24,7 @@ dependencies = [
     "kokoro-onnx>=0.6.1",
     "supertonic>=1.3.1",
     "av==18.1.1",
+    "moonshine-voice>=0.1.6",
 ]
 
 [dependency-groups]

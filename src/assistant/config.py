@@ -33,7 +33,14 @@ class WakeSettings(_Section):
     cooldown_seconds: float = Field(2.0, ge=0)
 
 
+class MoonshineSettings(_Section):
+    model: Literal["tiny", "base", "tiny_streaming", "small_streaming", "medium_streaming"] = "base"
+    download_root: Path = Path("models/moonshine")
+
+
 class STTSettings(_Section):
+    engine: Literal["whisper", "moonshine"] = "whisper"
+    moonshine: MoonshineSettings = Field(default_factory=MoonshineSettings)
     model: str = "base.en"
     download_root: Path = Path("models/whisper")
     device: str = "cpu"
