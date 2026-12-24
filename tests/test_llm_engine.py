@@ -116,6 +116,12 @@ def test_blank_input_never_calls_the_model():
     ("now_playing", "who wrote Hamlet", False),
     ("get_calendar", "am I busy tomorrow", True),
     ("get_calendar", "tell me a story", False),
+    ("list_timers", "how much time left on my timer", True),
+    ("list_timers", "what is the capital of France", False),
+    ("cancel_timer", "stop the countdown", True),
+    ("cancel_timer", "hello there", False),
+    ("mute_volume", "silence the speakers", True),
+    ("mute_volume", "tell me a story", False),
 ])
 def test_evidence_gate(proposed, text, accepted):
     """A tool intent is only believed if the request contains words that make it plausible;

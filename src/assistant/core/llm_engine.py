@@ -15,11 +15,14 @@ log = logging.getLogger(__name__)
 # the schema's enum and the arguments -> slot mapping both come from this dict.
 INTENT_SLOTS: dict[str, str | None] = {
     "set_timer": "duration",
+    "list_timers": None,
+    "cancel_timer": "which",
     "get_time": None,
     "get_date": None,
     "set_volume": "level",
     "volume_up": None,
     "volume_down": None,
+    "mute_volume": None,
     "calculate": "expression",
     "tell_joke": None,
     "get_weather": "location",
@@ -50,6 +53,8 @@ ROUTER = Message("system", """You route requests for a voice assistant. Reply wi
 
 Intents:
 - set_timer: start a countdown for a DURATION, or remind me after some time. argument = the duration, e.g. "5 minutes".
+- list_timers: the user asks which timers are active or how much time is left on a timer.
+- cancel_timer: cancel or stop an active timer. argument = which duration or "all"; empty if not said.
 - set_alarm: set an alarm or wake-up call for a CLOCK TIME. argument = the time, plus any repeat, e.g. "7 am" or "6:30 every weekday".
 - list_alarms: the user asks which alarms are set.
 - cancel_alarm: cancel, delete or turn off an alarm. argument = which one, e.g. "7 am" or "all"; empty if not said.
@@ -59,6 +64,7 @@ Intents:
 - set_volume: set the volume to a specific level. argument = the level, e.g. "40".
 - volume_up: the user wants more volume: louder, turn it up, too quiet, too soft, can't hear.
 - volume_down: the user wants less volume: quieter, turn it down, too loud.
+- mute_volume: mute or silence the computer's audio.
 - calculate: do arithmetic. argument = the expression, e.g. "12 times 3".
 - tell_joke: ONLY when the user asks for a joke or something to make them laugh.
 - get_weather: the user asks about the weather or a forecast. argument = the place and/or "tomorrow" if mentioned, else empty.
@@ -133,11 +139,14 @@ _VOLUME_TOPIC = (r"volume|sound|loud\w*|quiet\w*|soft\w*|hear\w*|noise|noisy|mus
                  r"|mute|raise|lower|boost")
 _EVIDENCE = {
     "set_timer": r"timer|countdown|alarm|remind\w*|wake|seconds?|minutes?|hours?",
+    "list_timers": r"timer\w*|countdown|time\s+left|remaining",
+    "cancel_timer": r"timer\w*|countdown",
     "get_time": r"the\s+time|time\s+(?:is\s+it|it\s+is|now)|clock|current\s+time",
     "get_date": r"date|day|today|month|year|week",
     "set_volume": _VOLUME_TOPIC + r"|level", # |\b(?:to|at)\b
     "volume_up": _VOLUME_TOPIC,
     "volume_down": _VOLUME_TOPIC,
+    "mute_volume": _VOLUME_TOPIC + r"|silenc\w*|unmute",
     "calculate": rf"\d+|{_NUMBERS}|plus|minus|times|divid\w*|multipl\w*|percent|squared|over",
     "tell_joke": r"jok\w*|laugh\w*|funny|puns?|humou?r",
     "get_weather": r"weather|forecast|rain\w*|snow\w*|temperature|sunny|cloudy|windy|umbrella|humid\w*|hot|cold",

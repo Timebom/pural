@@ -8,6 +8,12 @@ from assistant.config import (
     ToolsSettings,
     load_settings,
 )
+from assistant.core.intents import (
+    ALL_TOOL_INTENTS,
+    CNN_LABELS,
+    RULES_ONLY_INTENTS,
+    UNKNOWN_INTENT,
+)
 from assistant.core.llm_engine import INTENT_SLOTS
 from assistant.core.rules import build_default_engine
 from assistant.runtime import build_dispatcher
@@ -88,6 +94,13 @@ def test_every_rule_has_a_tool(registered):
 
 def test_every_router_intent_has_a_tool(registered):
     assert (set(INTENT_SLOTS) | {"chat_reply"}) <= registered
+
+
+def test_frozen_intent_taxonomy_matches_registered_tools_and_excludes_power(registered):
+    assert ALL_TOOL_INTENTS == (registered - {"chat_reply"})
+    assert set(RULES_ONLY_INTENTS).isdisjoint(CNN_LABELS)
+    assert CNN_LABELS[-1] == UNKNOWN_INTENT
+    assert len(CNN_LABELS) == len(set(CNN_LABELS))
 
 
 def test_offline_mode_still_registers_the_online_intents(tmp_path):

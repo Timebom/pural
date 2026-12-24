@@ -3,6 +3,43 @@ from dataclasses import dataclass
 
 from assistant.interfaces import Intent
 
+# Frozen v1.1 intent taxonomy — single source of truth for rules, slot extractors, and CNN classifier.
+# Safety-critical power commands are NEVER classified by ML models (rules-only).
+RULES_ONLY_INTENTS: tuple[str, ...] = ("shutdown", "suspend")
+
+CLASSIFIER_INTENTS: tuple[str, ...] = (
+    "get_time",
+    "get_date",
+    "set_timer",
+    "list_timers",
+    "cancel_timer",
+    "set_alarm",
+    "list_alarms",
+    "cancel_alarm",
+    "set_reminder",
+    "list_reminders",
+    "delete_reminder",
+    "get_weather",
+    "web_search",
+    "get_calendar",
+    "play_music",
+    "pause_music",
+    "next_track",
+    "previous_track",
+    "now_playing",
+    "set_volume",
+    "volume_up",
+    "volume_down",
+    "mute_volume",
+    "calculate",
+    "tell_joke",
+    "system_status",
+)
+
+UNKNOWN_INTENT = "unknown"
+CNN_LABELS: tuple[str, ...] = (*CLASSIFIER_INTENTS, UNKNOWN_INTENT)
+ALL_TOOL_INTENTS: frozenset[str] = frozenset((*CLASSIFIER_INTENTS, *RULES_ONLY_INTENTS))
+
 _NUM_PUNCT = re.compile(r"(?<!\d)[.:]|[.:](?!\d)")
 _HYPHEN_IN_WORD = re.compile(r"(?<=[a-z])-(?=[a-z])")
 _UNWANTED = re.compile(r"[^a-z0-9\s.:+\-*/%^']")

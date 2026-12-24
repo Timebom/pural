@@ -138,6 +138,36 @@ CASES = [
     ("remind me to check my calendar tomorrow at 9", "set_reminder",
      {"text": "check my calendar tomorrow at 9"}),
     ("search for calendar apps", "web_search", {"query": "calendar apps"}),
+    # timers: list, cancel, and natural set phrasings
+    ("how much time is left on my timer", "list_timers", {}),
+    ("what timers do I have", "list_timers", {}),
+    ("cancel my timer", "cancel_timer", {}),
+    ("stop the timer", "cancel_timer", {}),
+    ("cancel the 5 minute timer", "cancel_timer", {"which": "5 minute"}),
+    ("cancel all my timers", "cancel_timer", {"which": "all"}),
+    ("5 minute timer", "set_timer", {"duration": "5 minute"}),
+    ("countdown for 10 seconds", "set_timer", {"duration": "10 seconds"}),
+    # volume mute & natural phrasings
+    ("mute", "mute_volume", {}),
+    ("mute the volume", "mute_volume", {}),
+    ("unmute", "mute_volume", {"action": "unmute"}),
+    ("volume 50", "set_volume", {"level": "50"}),
+    ("too loud", "volume_down", {}),
+    ("too quiet", "volume_up", {}),
+    ("can't hear", "volume_up", {}),
+    # hardened natural phrasings
+    ("got the time", "get_time", {}),
+    ("time please", "get_time", {}),
+    ("what day of the week is it", "get_date", {}),
+    ("what year is it", "get_date", {}),
+    ("15 times 4", "calculate", {"expression": "15 times 4"}),
+    ("2 + 2", "calculate", {"expression": "2 + 2"}),
+    ("will it rain tomorrow", "get_weather", {"day": "tomorrow"}),
+    ("do I need an umbrella", "get_weather", {}),
+    ("am I busy tomorrow", "get_calendar", {"when": "tomorrow"}),
+    ("don't let me forget to buy milk", "set_reminder", {"text": "buy milk"}),
+    ("say something funny", "tell_joke", {}),
+    ("got a pun", "tell_joke", {}),
 ]
 NOT_MATCHED = [
     # questions about OTHER things must not get this computer's numbers
@@ -151,10 +181,17 @@ NOT_MATCHED = [
     "what does shut down mean", "yes shut down", "don't shut down",
     # music: non-playback phrases must stay unmatched
     "play chess", "play Taylor Swift", "skip breakfast",
-    "what's playing in theaters", "stop", "stop the timer",
+    "what's playing in theaters", "stop",
     # calendar: general questions / trivia must stay unmatched
     "what is the Gregorian calendar", "historical events on Monday",
     "major events today in history", "what happened on Friday",
+    # hardened trivia / how-to guards (previously leaked into tools!)
+    "why do people use reminders", "how do reminders work", "what are reminders",
+    "how do fire alarms work", "what is a smoke alarm",
+    "how does google work", "what is google",
+    "what causes bad weather", "how does weather forecasting work",
+    "what is a knock knock joke", "explain that joke",
+    "how do timers work",
 ]
 
 

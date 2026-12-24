@@ -69,6 +69,32 @@ def test_cancelled_timer_stays_silent(timers, fired):
     assert fired == []
 
 
+def test_list_and_cancel_timers(timers):
+    assert timers.list_timers({}).message == "You have no active timers."
+    assert not timers.cancel_timer({}).ok
+
+    timers.set_timer({"duration": "5 minutes"})
+    listed = timers.list_timers({})
+    assert listed.ok and "5 minutes timer" in listed.message and "left" in listed.message
+
+    # Single active timer cancels directly without asking
+    cancelled = timers.cancel_timer({})
+    assert cancelled.ok and cancelled.message == "Cancelled your 5 minutes timer."
+    assert timers.list_timers({}).message == "You have no active timers."
+
+    # Multiple timers: asks which one, cancels by duration, refuses unknown, cancels all
+    timers.set_timer({"duration": "5 minutes"})
+    timers.set_timer({"duration": "10 minutes"})
+    ask = timers.cancel_timer({})
+    assert not ask.ok and ask.follow_up.slot == "which"
+    assert not timers.cancel_timer({"which": "99 minutes"}).ok
+    assert timers.cancel_timer({"which": "5 minutes"}).message == "Cancelled your 5 minutes timer."
+
+    timers.set_timer({"duration": "2 minutes"})
+    assert timers.cancel_timer({"which": "all"}).message == "Cancelled all 2 timers."
+    assert timers.list_timers({}).message == "You have no active timers."
+
+
 class FakeVolume:
     def __init__(self, level: int = 50) -> None:
         self.level = level
@@ -117,6 +143,20 @@ def test_set_volume_asks_for_a_level(slots):
 def test_volume_without_a_backend_or_with_a_broken_one():
     assert "can't control the volume" in VolumeControl(None).volume_up({}).message
     assert VolumeControl(BrokenVolume()).volume_up({}).message == "Sorry, I couldn't change the volume."
+
+
+def test_mute_and_unmute_volume():
+    backend = FakeVolume(65)
+    vol = VolumeControl(backend)
+    assert vol.mute_volume({}).message == "Volume muted."
+    assert backend.level == 0
+    assert vol.mute_volume({"action": "unmute"}).message == "Volume unmuted to 65 percent."
+    assert backend.level == 65
+    # Unmuting without prior saved level defaults cleanly to 50
+    fresh = FakeVolume(0)
+    assert VolumeControl(fresh).mute_volume({"action": "unmute"}).message == "Volume unmuted to 50 percent."
+    assert fresh.level == 50
+    assert "can't control the volume" in VolumeControl(None).mute_volume({}).message
 
 
 def test_windows_volume_backend_selection(monkeypatch):

@@ -185,6 +185,7 @@ def get_backend() -> VolumeBackend | None:
 class VolumeControl:
     def __init__(self, backend: VolumeBackend | None) -> None:
         self._backend = backend
+        self._pre_mute_level: int | None = None
 
     def _change(self, compute) -> ToolResult:
         if self._backend is None:
@@ -208,3 +209,21 @@ class VolumeControl:
 
     def volume_down(self, slots: dict[str, str]) -> ToolResult:
         return self._change(lambda b: b.get() - STEP)
+
+    def mute_volume(self, slots: dict[str, str]) -> ToolResult:
+        if self._backend is None:
+            return ToolResult(False, "I can't control the volume on this system yet.")
+        action = slots.get("action", "mute").strip().lower()
+        try:
+            if action == "unmute":
+                target = self._pre_mute_level if self._pre_mute_level else 50
+                self._backend.set(target)
+                self._pre_mute_level = None
+                return ToolResult(True, f"Volume unmuted to {target} percent.", {"level": target})
+            current = self._backend.get()
+            if current > 0:
+                self._pre_mute_level = current
+            self._backend.set(0)
+        except (subprocess.SubprocessError, RuntimeError, OSError, ValueError):
+            return ToolResult(False, "Sorry, I couldn't change the volume.")
+        return ToolResult(True, "Volume muted.", {"level": 0})
