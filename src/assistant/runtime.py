@@ -10,6 +10,8 @@ from assistant.config import ToolsSettings
 from assistant.core.dispatcher import Dispatcher
 from assistant.interfaces import STT, ToolResult
 from assistant.tools import calculator, chat, clock, fun
+from assistant.tools.apps import AppLauncher
+from assistant.tools.apps import get_backend as get_app_backend
 from assistant.tools.calendar import CalendarView
 from assistant.tools.music import MusicControl
 from assistant.tools.music import get_backend as get_music_backend
@@ -51,6 +53,7 @@ def build_runtime(
     timers = TimerManager(on_fire=notify)
     volume = VolumeControl(get_backend())
     music = MusicControl(get_music_backend())
+    apps = AppLauncher(get_app_backend())
     calendar = CalendarView(cfg.calendar.path.expanduser())
     reminders = ReminderService(cfg.reminders.path.expanduser(), on_fire=notify)
     reminders.start()
@@ -88,6 +91,7 @@ def build_runtime(
     d.register("previous_track", music.previous_track)
     d.register("now_playing", music.now_playing)
     d.register("get_calendar", calendar.get_calendar)
+    d.register("open_app", apps.open_app)
     if cfg.online:
         weather = WeatherTool(cfg.weather.default_location, cfg.weather.timeout)
         search = WebSearch(cfg.search.region, cfg.search.backend,

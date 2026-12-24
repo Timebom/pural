@@ -21,7 +21,7 @@ Runs **100% offline** after model download. Ships with a bundled **236 KB pure-N
   - **Wake word:** openWakeWord (`hey_jarvis` out of the box)
   - **STT:** Faster-Whisper (`whisper`) or Moonshine Voice (`moonshine`)
   - **TTS:** Piper (`piper`), Phonon 31M (`phonon`), Supertonic 3 (`supertonic`), or Kokoro 82M (`kokoro`)
-- **13 built-in tools** — verified across Linux, macOS (Apple Silicon), and Windows
+- **14 built-in tools** — verified across Linux, macOS (Apple Silicon), and Windows
 
 ---
 
@@ -82,10 +82,11 @@ uv run assistant --factory-defaults      # Force default Whisper + Piper
 
 ---
 
-## Tools (13 Built-In)
+## Tools (14 Built-In)
 
 | Tool | Example Commands | Platform Support |
 |---|---|---|
+| **App Launcher** | `"open firefox"`, `"launch vs code"`, `"open an app"` (follow-up) | Linux (XDG `.desktop` / Flatpak), macOS (`.app` bundles), Windows (Start Menu `.lnk` + Store apps) |
 | **Time & Date** | `"what time is it"`, `"what's today's date"` | Linux, macOS, Windows |
 | **Timers** | `"set a timer for 5 minutes"`, `"how much time is left"`, `"cancel my timer"` | Linux, macOS, Windows |
 | **Reminders** | `"remind me to call mom tomorrow at 9"`, `"what are my reminders"` | Linux, macOS, Windows (`~/.assistant/reminders.json`) |
@@ -117,6 +118,7 @@ Key sections:
 - `intent_cnn`: `enabled` (`true`), `path` (`null` = bundled 236 KB int8 `.npz`), `threshold` (`0.75`), `feedback_enabled` (`false` — opt-in RAM-only session log of missed/borderline phrases for developers/testers)
 - `llm`: `enabled`, `backend` (`ollama` | `lmstudio`), `host`, `model`, `temperature`, `history_turns`
 - `tools`: `online`, `weather`, `search`, `reminders.path`, `calendar.path`, `power.enabled`/`dry_run`
+- `shortcuts`: `toggle_window` (`Control+Shift+Space` across Linux, macOS, and Windows; leave blank to disable)
 
 ---
 
@@ -160,7 +162,7 @@ uv run python training/intent_cnn/train.py
 # Frontend type-check and production bundle
 bun run --cwd ui check && bun run --cwd ui build
 
-# Native Desktop Tray App (Tauri v2 — system tray, close-to-tray, global hotkey Ctrl/Cmd+Shift+Space)
+# Native Desktop Tray App (Tauri v2 — system tray, close-to-tray, global hotkey Control+Shift+Space)
 # Linux prerequisite (Debian/Ubuntu):
 #   sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 # macOS / Windows: only Rust + Bun required.

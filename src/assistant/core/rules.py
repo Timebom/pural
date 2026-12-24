@@ -194,4 +194,8 @@ def build_default_engine() -> RuleEngine:
     e.add("tell_joke",
         _NO_TRIVIA + r".*(?:\b(?:tell|give|say|share|crack|got|know)\b.*\b(?:jokes?|puns?)\b"
         r"|\bmake me laugh\b|\bsay something funny\b|^(?:a\s+)?jokes?\s*$)")
+
+    # Open apps: explicit verb-first commands, placed after specific tools so "start a timer" wins.
+    e.add("open_app", _POLITE + r"(?:open|launch)\s+(?:an?\s+)?(?:app|application|program)\s*$")
+    e.add("open_app", _POLITE + r"(?:open|launch|start)\s+(?:the\s+|my\s+)?(?P<app>.+?)\s*$")
     return e

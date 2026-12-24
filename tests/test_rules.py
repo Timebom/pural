@@ -168,6 +168,13 @@ CASES = [
     ("don't let me forget to buy milk", "set_reminder", {"text": "buy milk"}),
     ("say something funny", "tell_joke", {}),
     ("got a pun", "tell_joke", {}),
+    # open apps (must stay below specific tools like timers/music)
+    ("open firefox", "open_app", {"app": "firefox"}),
+    ("can you launch vs code", "open_app", {"app": "vs code"}),
+    ("start spotify", "open_app", {"app": "spotify"}),
+    ("open an app", "open_app", {}),
+    ("start a 5 minute timer", "set_timer", {"duration": "5 minute"}),
+    ("start the music", "play_music", {}),
 ]
 NOT_MATCHED = [
     # questions about OTHER things must not get this computer's numbers

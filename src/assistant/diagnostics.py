@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from assistant.config import LLMSettings, Settings
+from assistant.tools.apps import get_backend as get_app_backend
 from assistant.tools.music import get_backend as get_music_backend
 from assistant.tools.power import get_backend as get_power_backend
 from assistant.tools.volume import get_backend as get_volume_backend
@@ -66,6 +67,7 @@ class Probes:
     volume_backend: Callable[[], Any] = get_volume_backend
     music_backend: Callable[[], Any] = get_music_backend
     power_backend: Callable[[], Any] = get_power_backend
+    app_backend: Callable[[], Any] = get_app_backend
     llm_check: Callable[[LLMSettings], tuple[str | None, str]] = _default_llm_check
     audio_devices: Callable[[], list[dict]] = _default_audio_devices
     has_module: Callable[[str], bool] = _default_has_module
@@ -314,6 +316,12 @@ def _check_tools(cfg: Settings, probes: Probes) -> list[CheckResult]:
         results.append(CheckResult("Tools", "Music", "ok", type(music).__name__))
     else:
         results.append(CheckResult("Tools", "Music", "warn", "no supported media backend on this system"))
+
+    apps = probes.app_backend()
+    if apps is not None:
+        results.append(CheckResult("Tools", "App launcher", "ok", type(apps).__name__))
+    else:
+        results.append(CheckResult("Tools", "App launcher", "warn", "no supported app launcher on this system"))
 
     if not cfg.tools.power.enabled:
         results.append(CheckResult("Tools", "Power", "off", "disabled in config"))

@@ -11,12 +11,14 @@ use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const DEFAULT_PORT: u16 = 8765;
+const DEFAULT_TOGGLE_SHORTCUT: &str = "Control+Shift+Space";
 
 struct BackendState {
     port: u16,
     child: Mutex<Option<Child>>,
     quitting: AtomicBool,
     close_to_tray: AtomicBool,
+    current_shortcut: Mutex<Option<Shortcut>>,
 }
 
 impl BackendState {
@@ -26,6 +28,7 @@ impl BackendState {
             child: Mutex::new(None),
             quitting: AtomicBool::new(false),
             close_to_tray: AtomicBool::new(false),
+            current_shortcut: Mutex::new(None),
         }
     }
 
@@ -94,6 +97,100 @@ fn terminate_process_tree(child: &mut Child) {
 #[tauri::command]
 fn backend_url(state: tauri::State<'_, BackendState>) -> String {
     format!("http://127.0.0.1:{}", state.port)
+}
+
+#[tauri::command]
+fn update_toggle_shortcut(
+    app: AppHandle,
+    state: tauri::State<'_, BackendState>,
+    shortcut: String,
+) -> Result<String, String> {
+    apply_toggle_shortcut(&app, &state, &shortcut)
+}
+
+fn parse_toggle_shortcut_from_yaml(yaml: &str) -> Option<String> {
+    let mut in_shortcuts = false;
+    for raw in yaml.lines() {
+        let stripped = raw.split('#').next().unwrap_or("");
+        let trimmed = stripped.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let indent = raw.len() - raw.trim_start().len();
+        if indent == 0 {
+            in_shortcuts = trimmed == "shortcuts:";
+            continue;
+        }
+        if in_shortcuts {
+            if let Some(rest) = trimmed.strip_prefix("toggle_window:") {
+                let val = rest.trim().trim_matches('"').trim_matches('\'').trim();
+                return Some(val.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn config_yaml_path() -> Option<PathBuf> {
+    if let Ok(explicit) = std::env::var("PURAL_CONFIG") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return Some(PathBuf::from(trimmed));
+        }
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    Some(PathBuf::from(home).join(".assistant").join("config.yaml"))
+}
+
+fn load_configured_toggle_shortcut() -> String {
+    if let Some(path) = config_yaml_path() {
+        if let Ok(content) = std::fs::read_to_string(path) {
+            if let Some(configured) = parse_toggle_shortcut_from_yaml(&content) {
+                return configured;
+            }
+        }
+    }
+    DEFAULT_TOGGLE_SHORTCUT.to_string()
+}
+
+fn apply_toggle_shortcut(
+    app: &AppHandle,
+    state: &BackendState,
+    raw: &str,
+) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let mut guard = state
+        .current_shortcut
+        .lock()
+        .map_err(|_| "shortcut lock poisoned".to_string())?;
+
+    if trimmed.is_empty() {
+        if let Some(prev) = guard.take() {
+            let _ = app.global_shortcut().unregister(prev);
+        }
+        return Ok(String::new());
+    }
+
+    let next: Shortcut = trimmed
+        .parse()
+        .map_err(|err| format!("invalid shortcut '{trimmed}': {err}"))?;
+
+    if let Some(prev) = *guard {
+        if prev == next {
+            return Ok(trimmed.to_string());
+        }
+        let _ = app.global_shortcut().unregister(prev);
+    }
+
+    if let Err(err) = app.global_shortcut().register(next) {
+        if let Some(prev) = *guard {
+            let _ = app.global_shortcut().register(prev);
+        }
+        return Err(format!("could not register '{trimmed}': {err}"));
+    }
+
+    *guard = Some(next);
+    Ok(trimmed.to_string())
 }
 
 fn read_port() -> u16 {
@@ -305,14 +402,7 @@ fn toggle_main_window(app: &AppHandle) {
 }
 
 fn default_toggle_shortcut() -> Shortcut {
-    #[cfg(target_os = "macos")]
-    {
-        Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space)
-    }
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space)
 }
 
 fn setup_tray(app: &tauri::App) -> bool {
@@ -371,7 +461,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(BackendState::new(port))
-        .invoke_handler(tauri::generate_handler![backend_url])
+        .invoke_handler(tauri::generate_handler![backend_url, update_toggle_shortcut])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -399,9 +489,19 @@ pub fn run() {
             let close_to_tray = env_close_to_tray_override().unwrap_or(tray_available);
             app.state::<BackendState>().set_close_to_tray(close_to_tray);
 
-            let shortcut = default_toggle_shortcut();
-            if let Err(err) = app.global_shortcut().register(shortcut) {
-                eprintln!("[pural-desktop] could not register global shortcut: {err}");
+            let configured_shortcut = load_configured_toggle_shortcut();
+            let state = app.state::<BackendState>();
+            if let Err(err) = apply_toggle_shortcut(app.handle(), &state, &configured_shortcut) {
+                eprintln!("[pural-desktop] {err}");
+                // Fall back to unified default if user's config string failed to parse
+                if configured_shortcut != DEFAULT_TOGGLE_SHORTCUT {
+                    let fallback = default_toggle_shortcut();
+                    if app.global_shortcut().register(fallback).is_ok() {
+                        if let Ok(mut guard) = state.current_shortcut.lock() {
+                            *guard = Some(fallback);
+                        }
+                    }
+                }
             }
 
             Ok(())
@@ -414,4 +514,25 @@ pub fn run() {
             app_handle.state::<BackendState>().stop_backend();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_toggle_shortcut_from_yaml() {
+        let yaml = "llm:\n  enabled: false\nshortcuts:\n  toggle_window: Control+Alt+P # custom\ntools:\n  online: true\n";
+        assert_eq!(
+            parse_toggle_shortcut_from_yaml(yaml).as_deref(),
+            Some("Control+Alt+P")
+        );
+        assert_eq!(parse_toggle_shortcut_from_yaml("llm:\n  enabled: true\n"), None);
+    }
+
+    #[test]
+    fn default_shortcut_parses_uniformly() {
+        let parsed: Shortcut = DEFAULT_TOGGLE_SHORTCUT.parse().expect("valid default shortcut");
+        assert_eq!(parsed, default_toggle_shortcut());
+    }
 }

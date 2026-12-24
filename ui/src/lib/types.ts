@@ -208,6 +208,9 @@ export interface AssistantSettings {
 			dry_run: boolean;
 		};
 	};
+	shortcuts: {
+		toggle_window: string;
+	};
 }
 
 export interface ConfigResponse {

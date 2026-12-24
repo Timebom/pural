@@ -36,6 +36,7 @@ def test_defaults():
     assert (cfg.vad.command_silence, cfg.vad.answer_silence) == (0.8, 1.2)
     assert cfg.wake.phrase == "hey_jarvis" and cfg.tools.online is True
     assert cfg.tools.power.enabled is True and cfg.tools.power.dry_run is False
+    assert cfg.shortcuts.toggle_window == "Control+Shift+Space"
 
 
 def test_a_yaml_file_overrides_only_what_it_mentions(tmp_path):

@@ -24,3 +24,5 @@ tools:
   search:
     region: in-en
     backend: duckduckgo
+shortcuts:
+  toggle_window: Control+Shift+Space

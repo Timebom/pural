@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fetchAudioDevices, fetchConfig, fetchModels, patchConfig } from '../lib/api';
+	import { updateDesktopToggleShortcut } from '../lib/runtime';
 	import RetroSelect, { type SelectOption } from './RetroSelect.svelte';
 	import type {
 		AssistantSettings,
@@ -42,11 +43,14 @@
 		{ value: 'auto', label: 'auto (multi-engine)' },
 	];
 
+	const DEFAULT_TOGGLE_SHORTCUT = 'Control+Shift+Space';
+
 	let loading = $state(true);
 	let saving = $state(false);
 	let loadError = $state<string | null>(null);
 	let saveMessage = $state<string | null>(null);
 	let saveError = $state<string | null>(null);
+	let recordingShortcut = $state(false);
 
 	let configPath = $state('');
 	let cfg = $state<AssistantSettings | null>(null);
@@ -121,6 +125,54 @@
 		cfg.llm.host = backend === 'lmstudio' ? 'http://localhost:1234' : 'http://localhost:11434';
 		cfg.llm.model = backend === 'lmstudio' ? '' : 'llama3.2';
 		void refreshModels(cfg.llm.backend, cfg.llm.host);
+	}
+
+	function formatShortcutEvent(event: KeyboardEvent): string | null {
+		const ignored = new Set([
+			'Control', 'Shift', 'Alt', 'Meta', 'OS',
+			'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight',
+			'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
+		]);
+		if (ignored.has(event.key) || ignored.has(event.code)) return null;
+
+		const mods: string[] = [];
+		if (event.ctrlKey) mods.push('Control');
+		if (event.altKey) mods.push('Alt');
+		if (event.shiftKey) mods.push('Shift');
+		if (event.metaKey) mods.push('Super');
+
+		let keyPart = '';
+		if (event.code === 'Space') {
+			keyPart = 'Space';
+		} else if (/^Key[A-Z]$/.test(event.code)) {
+			keyPart = event.code.slice(3);
+		} else if (/^Digit[0-9]$/.test(event.code)) {
+			keyPart = event.code.slice(5);
+		} else if (/^F([1-9]|1[0-2])$/.test(event.code)) {
+			keyPart = event.code;
+		} else if (event.code) {
+			keyPart = event.code;
+		}
+
+		if (!keyPart) return null;
+		// Require at least one modifier unless it is a function key (F1-F12)
+		if (mods.length === 0 && !/^F([1-9]|1[0-2])$/.test(keyPart)) return null;
+		return [...mods, keyPart].join('+');
+	}
+
+	function handleShortcutRecordKeydown(event: KeyboardEvent): void {
+		if (!recordingShortcut || !cfg) return;
+		event.preventDefault();
+		event.stopPropagation();
+		if (event.key === 'Escape') {
+			recordingShortcut = false;
+			return;
+		}
+		const combo = formatShortcutEvent(event);
+		if (combo) {
+			cfg.shortcuts.toggle_window = combo;
+			recordingShortcut = false;
+		}
 	}
 
 	async function handleSave(event: SubmitEvent): Promise<void> {
@@ -202,12 +254,20 @@
 						dry_run: cfg.tools.power.dry_run,
 					},
 				},
+				shortcuts: {
+					toggle_window: cfg.shortcuts.toggle_window.trim(),
+				},
 			});
 			cfg = res.config;
 			configPath = res.path;
-			saveMessage = res.llm_problem
-				? `Saved (LLM warning: ${res.llm_problem})`
-				: 'Saved & reloaded';
+			const shortcutErr = await updateDesktopToggleShortcut(res.config.shortcuts.toggle_window);
+			if (shortcutErr) {
+				saveError = `Saved config, but hotkey failed: ${shortcutErr}`;
+			} else {
+				saveMessage = res.llm_problem
+					? `Saved (LLM warning: ${res.llm_problem})`
+					: 'Saved & reloaded';
+			}
 		} catch (e) {
 			saveError = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -219,6 +279,8 @@
 		void loadAll();
 	});
 </script>
+
+<svelte:window onkeydown={handleShortcutRecordKeydown} />
 
 {#if loading}
 	<div class="py-10 text-center text-sm text-text-muted">Loading settings...</div>
@@ -743,6 +805,46 @@
 						<input type="checkbox" bind:checked={cfg.tools.power.dry_run} />
 						<span>DRY-RUN: {cfg.tools.power.dry_run ? 'ON' : 'OFF'}</span>
 					</label>
+				</div>
+
+				<!-- Desktop Keybindings -->
+				<div class="border-retro-border bg-secondary/50 sm:col-span-2 space-y-2.5 rounded-xl border-2 p-3.5">
+					<div>
+						<label class="block text-xs font-bold uppercase text-text-main" for="shortcut-toggle">
+							Desktop Toggle Hotkey (Show / Hide Pural)
+						</label>
+						<span class="text-xs text-text-muted">
+							Same default on Linux, macOS &amp; Windows · Leave blank to disable
+						</span>
+					</div>
+					<div class="flex flex-wrap gap-2">
+						<input
+							id="shortcut-toggle"
+							type="text"
+							class="retro-input min-w-[180px] flex-1"
+							bind:value={cfg.shortcuts.toggle_window}
+							placeholder={DEFAULT_TOGGLE_SHORTCUT}
+						/>
+						<button
+							type="button"
+							class={`retro-btn-sm shrink-0 ${recordingShortcut ? 'bg-retro-red/45' : 'bg-retro-blue/35'}`}
+							onclick={() => (recordingShortcut = !recordingShortcut)}
+						>
+							{recordingShortcut ? 'PRESS KEYS...' : 'RECORD'}
+						</button>
+						<button
+							type="button"
+							class="retro-btn-sm shrink-0"
+							onclick={() => {
+								if (cfg) {
+									recordingShortcut = false;
+									cfg.shortcuts.toggle_window = DEFAULT_TOGGLE_SHORTCUT;
+								}
+							}}
+						>
+							DEFAULT
+						</button>
+					</div>
 				</div>
 			</div>
 		</section>

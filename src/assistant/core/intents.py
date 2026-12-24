@@ -6,6 +6,8 @@ from assistant.interfaces import Intent
 # Frozen v1.1 intent taxonomy — single source of truth for rules, slot extractors, and CNN classifier.
 # Safety-critical power commands are NEVER classified by ML models (rules-only).
 RULES_ONLY_INTENTS: tuple[str, ...] = ("shutdown", "suspend")
+# Explicit action intents handled by Rules + LLM router (intentionally kept out of the 27-class CNN).
+RULES_AND_LLM_INTENTS: tuple[str, ...] = ("open_app",)
 
 CLASSIFIER_INTENTS: tuple[str, ...] = (
     "get_time",
@@ -38,7 +40,9 @@ CLASSIFIER_INTENTS: tuple[str, ...] = (
 
 UNKNOWN_INTENT = "unknown"
 CNN_LABELS: tuple[str, ...] = (*CLASSIFIER_INTENTS, UNKNOWN_INTENT)
-ALL_TOOL_INTENTS: frozenset[str] = frozenset((*CLASSIFIER_INTENTS, *RULES_ONLY_INTENTS))
+ALL_TOOL_INTENTS: frozenset[str] = frozenset(
+    (*CLASSIFIER_INTENTS, *RULES_AND_LLM_INTENTS, *RULES_ONLY_INTENTS)
+)
 
 _NUM_PUNCT = re.compile(r"(?<!\d)[.:]|[.:](?!\d)")
 _HYPHEN_IN_WORD = re.compile(r"(?<=[a-z])-(?=[a-z])")

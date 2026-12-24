@@ -142,6 +142,10 @@ class ToolsSettings(_Section):
     power: PowerSettings = Field(default_factory=PowerSettings)
 
 
+class ShortcutsSettings(_Section):
+    toggle_window: str = "Control+Shift+Space"  # unified desktop toggle hotkey (blank = disabled)
+
+
 class Settings(_Section):
     audio: AudioSettings = Field(default_factory=AudioSettings)
     vad: VADSettings = Field(default_factory=VADSettings)
@@ -151,6 +155,7 @@ class Settings(_Section):
     intent_cnn: IntentCNNSettings = Field(default_factory=IntentCNNSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     tools: ToolsSettings = Field(default_factory=ToolsSettings)
+    shortcuts: ShortcutsSettings = Field(default_factory=ShortcutsSettings)
 
 
 def default_config_path() -> Path:

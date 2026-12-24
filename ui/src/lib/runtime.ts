@@ -68,3 +68,15 @@ export async function wsUrl(): Promise<string> {
 	const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
 	return `${proto}//${window.location.host}/ws`;
 }
+
+export async function updateDesktopToggleShortcut(shortcut: string): Promise<string | null> {
+	if (!isTauriApp() || typeof window.__TAURI_INTERNALS__?.invoke !== 'function') {
+		return null;
+	}
+	try {
+		await window.__TAURI_INTERNALS__.invoke('update_toggle_shortcut', { shortcut });
+		return null;
+	} catch (e) {
+		return e instanceof Error ? e.message : String(e);
+	}
+}
