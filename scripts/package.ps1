@@ -51,6 +51,7 @@ $InternalDir = Join-Path $BundleDir "_internal"
 $PiperPhontab = Join-Path $InternalDir "piper\espeak-ng-data\phontab"
 $EspeakPhontab = Join-Path $InternalDir "espeakng_loader\espeak-ng-data\phontab"
 $UiIndex = Join-Path $InternalDir "ui\dist\index.html"
+$IntentCnn = Join-Path $InternalDir "assistant\data\intent_cnn.npz"
 
 Write-Host "==> Verifying bundled runtime data..."
 if (-not (Test-Path $EspeakPhontab -PathType Leaf)) {
@@ -61,6 +62,9 @@ if (-not (Test-Path $PiperPhontab -PathType Leaf)) {
 }
 if (-not (Test-Path $UiIndex -PathType Leaf)) {
     throw "Missing required bundled asset: $UiIndex"
+}
+if (-not (Test-Path $IntentCnn -PathType Leaf)) {
+    throw "Missing required bundled asset: $IntentCnn"
 }
 
 Copy-Item "src\config.yaml" (Join-Path $BundleDir "config.example.yaml") -Force

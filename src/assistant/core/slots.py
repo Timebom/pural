@@ -25,10 +25,12 @@ _PM_PART_RE = re.compile(r"\b(?:in\s+the\s+(?:afternoon|evening)|at\s+night)\b")
 
 _REMINDER_PREFIX_RE = re.compile(
     r"^(?:(?:can|could|would|will)\s+you\s+)?"
-    r"(?:(?:set|add|create|make)\s+(?:a|an)\s+reminder\s+(?:for\s+me\s+)?(?:to|about|for|that)\s+"
+    r"(?:(?:set|add|create|make|save|put)\s+(?:a|an)\s+reminder\s+(?:for\s+me\s+)?(?:to|about|for|that)\s+"
     r"|remind\s+me\s+(?:to|about|that)\s+"
     r"|don'?t\s+let\s+me\s+forget\s+(?:to|about|that)\s+"
     r"|remember\s+to\s+"
+    r"|(?:note|jot|write)\s+down\s+(?:(?:a\s+)?reminder\s+)?(?:to\s+|about\s+)?"
+    r"|make\s+sure\s+i\s+"
     r"|note\s+to\s+self\s+(?:to\s+)?)"
 )
 
@@ -40,7 +42,7 @@ _DELETE_REMINDER_PREFIX_RE = re.compile(
 _DELETE_REMINDER_SUFFIX_RE = re.compile(r"\s+reminders?\s*$")
 
 _WEATHER_LOC_RE = re.compile(
-    r"\b(?:in|at|for)\s+(?P<loc>.+?)(?:\s+(?:right\s+now|today|currently|this\s+week))?\s*$"
+    r"\b(?:in|at|for)\s+(?P<loc>.+?)(?:\s+(?:right\s+now|today|tomorrow|currently|this\s+week))?\s*$"
 )
 _WEATHER_NON_PLACE = {"today", "tomorrow", "now", "right now", "here", "outside", "this week", "the day"}
 

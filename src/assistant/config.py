@@ -79,6 +79,12 @@ class TTSSettings(_Section):
     kokoro: KokoroSettings = Field(default_factory=KokoroSettings)
 
 
+class IntentCNNSettings(_Section):
+    enabled: bool = True
+    path: Path | None = None            # None = bundled src/assistant/data/intent_cnn.npz
+    threshold: float = Field(0.75, ge=0, le=1)
+
+
 class LLMSettings(_Section):
     enabled: bool = False # Mode A (rules only) unless turned on
     backend: Literal["ollama", "lmstudio"] = "ollama"
@@ -140,6 +146,7 @@ class Settings(_Section):
     wake: WakeSettings = Field(default_factory=WakeSettings)
     stt: STTSettings = Field(default_factory=STTSettings)
     tts: TTSSettings = Field(default_factory=TTSSettings)
+    intent_cnn: IntentCNNSettings = Field(default_factory=IntentCNNSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     tools: ToolsSettings = Field(default_factory=ToolsSettings)
 

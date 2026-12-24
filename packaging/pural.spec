@@ -13,12 +13,15 @@ from PyInstaller.utils.hooks import (
 
 ROOT = Path(SPECPATH).parent
 UI_DIST = ROOT / "ui" / "dist"
+ASSISTANT_DATA = ROOT / "src" / "assistant" / "data"
 
 datas = [
     (str(ROOT / "src" / "config.yaml"), "."),
 ]
 if UI_DIST.is_dir():
     datas.append((str(UI_DIST), "ui/dist"))
+if ASSISTANT_DATA.is_dir():
+    datas.append((str(ASSISTANT_DATA), "assistant/data"))
 
 binaries = []
 hiddenimports = [

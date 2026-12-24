@@ -27,6 +27,7 @@ BUNDLE_DIR="dist/pural"
 PIPER_PHONTAB="${BUNDLE_DIR}/_internal/piper/espeak-ng-data/phontab"
 ESPEAK_PHONTAB="${BUNDLE_DIR}/_internal/espeakng_loader/espeak-ng-data/phontab"
 UI_INDEX="${BUNDLE_DIR}/_internal/ui/dist/index.html"
+INTENT_CNN="${BUNDLE_DIR}/_internal/assistant/data/intent_cnn.npz"
 
 echo "==> Verifying bundled runtime data..."
 if [ ! -f "$ESPEAK_PHONTAB" ]; then
@@ -38,6 +39,10 @@ if [ ! -f "$PIPER_PHONTAB" ]; then
 fi
 if [ ! -f "$UI_INDEX" ]; then
     echo "ERROR: missing required bundled asset: $UI_INDEX" >&2
+    exit 1
+fi
+if [ ! -f "$INTENT_CNN" ]; then
+    echo "ERROR: missing required bundled asset: $INTENT_CNN" >&2
     exit 1
 fi
 

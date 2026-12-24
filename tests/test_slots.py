@@ -47,7 +47,7 @@ def test_every_classifier_intent_has_an_extractor_and_power_is_excluded():
     ("delete_reminder", "delete my reminder", {}),
     # get_weather
     ("get_weather", "how's it looking in Delhi right now", {"location": "delhi"}),
-    ("get_weather", "will it rain in Mumbai tomorrow", {"location": "mumbai tomorrow"}),
+    ("get_weather", "will it rain in Mumbai tomorrow", {"location": "mumbai", "day": "tomorrow"}),
     ("get_weather", "do I need an umbrella tomorrow", {"day": "tomorrow"}),
     ("get_weather", "how hot is it outside", {}),
     # web_search

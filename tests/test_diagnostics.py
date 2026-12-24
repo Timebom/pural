@@ -3,6 +3,7 @@ import json
 from assistant.config import (
     AudioSettings,
     CalendarSettings,
+    IntentCNNSettings,
     KokoroSettings,
     LLMSettings,
     MoonshineSettings,
@@ -228,3 +229,18 @@ def test_diagnostics_checks_selected_stt_engine(tmp_path):
     assert _by_name(run_diagnostics(cfg_ms, probes=_healthy_probes()))["Moonshine STT"].status == "ok"
     no_ms = Probes(**{**_healthy_probes().__dict__, "has_module": lambda n: n != "moonshine_voice"})
     assert _by_name(run_diagnostics(cfg_ms, probes=no_ms))["Moonshine STT"].status == "fail"
+
+
+def test_diagnostics_checks_intent_cnn(tmp_path):
+    cfg_default = _healthy_settings(tmp_path)
+    cnn_ok = _by_name(run_diagnostics(cfg_default, probes=_healthy_probes()))["Intent CNN"]
+    assert cnn_ok.status == "ok" and "bundled" in cnn_ok.detail
+
+    cfg_off = cfg_default.model_copy(update={"intent_cnn": IntentCNNSettings(enabled=False)})
+    assert _by_name(run_diagnostics(cfg_off, probes=_healthy_probes()))["Intent CNN"].status == "off"
+
+    cfg_missing = cfg_default.model_copy(
+        update={"intent_cnn": IntentCNNSettings(enabled=True, path=tmp_path / "missing.npz")}
+    )
+    cnn_warn = _by_name(run_diagnostics(cfg_missing, probes=_healthy_probes()))["Intent CNN"]
+    assert cnn_warn.status == "warn" and "rules-only fallback" in cnn_warn.detail

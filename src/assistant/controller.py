@@ -50,19 +50,39 @@ def _build_engine(
     warm_llm: bool = True,
 ) -> tuple[IntentEngine, str | None]:
     """Build the intent engine from settings. Returns (engine, llm_problem_or_None)."""
-    if not cfg.llm.enabled:
-        return rules, None
     from assistant.core.chain import ChainEngine
-    from assistant.core.llm_engine import LLMEngine
-    from assistant.llm.factory import create_backend
 
-    backend = create_backend(cfg.llm)
-    problem = backend.check()
-    if problem:
-        return rules, problem
-    if warm_llm:
-        threading.Thread(target=_warm_backend, args=(backend,), name="llm-warmup", daemon=True).start()
-    return ChainEngine(rules, LLMEngine(backend, cfg.llm.history_turns)), None
+    engines: list[IntentEngine] = [rules]
+
+    if cfg.intent_cnn.enabled:
+        from assistant.core.cnn_engine import TinyCNNEngine, resolve_model_path
+
+        cnn_path = resolve_model_path(cfg.intent_cnn.path)
+        if cnn_path.is_file():
+            try:
+                engines.append(TinyCNNEngine.from_file(cnn_path, threshold=cfg.intent_cnn.threshold))
+            except Exception as e:
+                log.warning("Intent CNN unavailable (%s); continuing without it", e)
+        else:
+            log.warning("Intent CNN model not found at %s; continuing without it", cnn_path)
+
+    llm_problem: str | None = None
+    if cfg.llm.enabled:
+        from assistant.core.llm_engine import LLMEngine
+        from assistant.llm.factory import create_backend
+
+        backend = create_backend(cfg.llm)
+        problem = backend.check()
+        if problem:
+            llm_problem = problem
+        else:
+            if warm_llm:
+                threading.Thread(target=_warm_backend, args=(backend,), name="llm-warmup", daemon=True).start()
+            engines.append(LLMEngine(backend, cfg.llm.history_turns))
+
+    if len(engines) == 1:
+        return rules, llm_problem
+    return ChainEngine(*engines), llm_problem
 
 
 class AssistantController:

@@ -191,8 +191,26 @@ def _check_stt(cfg: Settings, probes: Probes) -> CheckResult:
     return CheckResult("Models", "STT", "fail", f"unknown STT engine: {engine}")
 
 
+def _check_intent_cnn(cfg: Settings) -> CheckResult:
+    if not cfg.intent_cnn.enabled:
+        return CheckResult("Models", "Intent CNN", "off", "disabled in config")
+    from assistant.core.cnn_engine import resolve_model_path
+
+    path = resolve_model_path(cfg.intent_cnn.path)
+    if path.is_file():
+        size_kb = path.stat().st_size / 1024.0
+        source = "bundled" if cfg.intent_cnn.path is None else str(path)
+        return CheckResult(
+            "Models",
+            "Intent CNN",
+            "ok",
+            f"{source} ({size_kb:.1f} KB, threshold={cfg.intent_cnn.threshold})",
+        )
+    return CheckResult("Models", "Intent CNN", "warn", f"missing: {path} (rules-only fallback)")
+
+
 def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
-    results: list[CheckResult] = []
+    results: list[CheckResult] = [_check_intent_cnn(cfg)]
 
     vad_path = cfg.vad.path.expanduser()
     if vad_path.is_file():
@@ -220,7 +238,8 @@ def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
 
 def _check_llm(cfg: Settings, probes: Probes) -> CheckResult:
     if not cfg.llm.enabled:
-        return CheckResult("LLM", "Backend", "off", "disabled in config (Mode A: rules only)")
+        mode = "Mode A: rules + Intent CNN" if cfg.intent_cnn.enabled else "Mode A: rules only"
+        return CheckResult("LLM", "Backend", "off", f"disabled in config ({mode})")
     try:
         problem, resolved_model = probes.llm_check(cfg.llm)
     except Exception as e:
