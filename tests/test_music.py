@@ -12,9 +12,14 @@ from assistant.tools.music import (
     NoPlayerError,
     PlayerctlBackend,
     TrackInfo,
+    WindowsMusicBackend,
+    _VK_MEDIA_NEXT_TRACK,
+    _VK_MEDIA_PLAY_PAUSE,
+    _VK_MEDIA_PREV_TRACK,
     _parse_mpris_metadata,
     _parse_mpris_players,
     _parse_mpris_status,
+    _parse_smtc_now_playing,
     get_backend,
 )
 
@@ -112,7 +117,9 @@ def test_music_failures_become_spoken_sentences(exc):
     ("Linux", set(), None),
     ("Darwin", {"osascript"}, MacMusicBackend),
     ("Darwin", set(), None),
-    ("Windows", {"playerctl"}, None),
+    ("Windows", {"powershell"}, WindowsMusicBackend),
+    ("Windows", set(), WindowsMusicBackend),
+    ("FreeBSD", set(), None),
 ])
 def test_get_backend_selection(monkeypatch, system_name, bins, expected_cls):
     monkeypatch.setattr(platform, "system", lambda: system_name)
@@ -273,3 +280,87 @@ def test_mac_backend_prefers_playing_app_and_reads_track(monkeypatch):
 
     info = b.now_playing()
     assert info == TrackInfo("Around the World", "Daft Punk", "playing")
+
+
+# ---- WindowsMusicBackend ----------------------------------------------------
+
+def test_parse_smtc_now_playing():
+    assert _parse_smtc_now_playing("Playing\tGet Lucky\tDaft Punk\n") == TrackInfo(
+        "Get Lucky", "Daft Punk", "Playing"
+    )
+    assert _parse_smtc_now_playing("Paused\tMidnight City\t\n") == TrackInfo(
+        "Midnight City", "", "Paused"
+    )
+    assert _parse_smtc_now_playing("Stopped\tGet Lucky\tDaft Punk\n") is None
+    assert _parse_smtc_now_playing("Closed\tGet Lucky\tDaft Punk\n") is None
+    assert _parse_smtc_now_playing("NO_SESSION\n") is None
+    assert _parse_smtc_now_playing("") is None
+
+
+def test_windows_backend_uses_smtc_for_transport_and_metadata(monkeypatch):
+    scripts: list[str] = []
+    keys: list[int] = []
+
+    def fake_run(cmd, **kwargs):
+        assert cmd[0] == "powershell"
+        script = cmd[-1]
+        scripts.append(script)
+        if "TryGetMediaPropertiesAsync" in script:
+            return completed(stdout="Playing\tHarder Better Faster Stronger\tDaft Punk\n")
+        return completed()
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    b = WindowsMusicBackend(shell="powershell", key_sender=keys.append)
+    b.play()
+    b.pause()
+    b.next_track()
+    b.previous_track()
+    info = b.now_playing()
+
+    assert "TryPlayAsync" in scripts[0]
+    assert "TryPauseAsync" in scripts[1]
+    assert "TrySkipNextAsync" in scripts[2]
+    assert "TrySkipPreviousAsync" in scripts[3]
+    assert info == TrackInfo("Harder Better Faster Stronger", "Daft Punk", "Playing")
+    assert keys == []  # SMTC succeeded; fallback keys untouched
+
+
+def test_windows_backend_no_session_raises_no_player_without_firing_keys(monkeypatch):
+    keys: list[int] = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: completed(stdout="NO_SESSION\n"))
+    b = WindowsMusicBackend(shell="powershell", key_sender=keys.append)
+
+    with pytest.raises(NoPlayerError):
+        b.play()
+    with pytest.raises(NoPlayerError):
+        b.now_playing()
+    assert keys == []
+
+
+def test_windows_backend_falls_back_to_win32_media_keys_when_smtc_fails(monkeypatch):
+    keys: list[int] = []
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda cmd, **kw: completed(stderr="WinRT unavailable", returncode=1),
+    )
+    b = WindowsMusicBackend(shell="powershell", key_sender=keys.append)
+    b.play()
+    b.pause()
+    b.next_track()
+    b.previous_track()
+
+    assert keys == [
+        _VK_MEDIA_PLAY_PAUSE,
+        _VK_MEDIA_PLAY_PAUSE,
+        _VK_MEDIA_NEXT_TRACK,
+        _VK_MEDIA_PREV_TRACK,
+    ]
+    with pytest.raises(MusicError):
+        b.now_playing()
+
+    # Shell-less mode sends Win32 media keys directly and returns None for now_playing
+    keys2: list[int] = []
+    b_no_ps = WindowsMusicBackend(shell=None, key_sender=keys2.append)
+    b_no_ps.next_track()
+    assert keys2 == [_VK_MEDIA_NEXT_TRACK]
+    assert b_no_ps.now_playing() is None

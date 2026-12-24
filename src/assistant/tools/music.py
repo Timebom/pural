@@ -1,3 +1,4 @@
+import ctypes
 import platform
 import re
 import shutil
@@ -250,6 +251,130 @@ class MacMusicBackend:
         return TrackInfo(title, artist, state) if title else None
 
 
+_VK_MEDIA_NEXT_TRACK = 0xB0
+_VK_MEDIA_PREV_TRACK = 0xB1
+_VK_MEDIA_PLAY_PAUSE = 0xB3
+_KEYEVENTF_KEYUP = 0x0002
+
+_WIN_SMTC_PRELUDE = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+})[0]
+function Await($WinRtTask, $ResultType) {
+    $asTask = $asTaskGeneric.MakeGenericMethod($ResultType)
+    $netTask = $asTask.Invoke($null, @($WinRtTask))
+    $netTask.Wait(-1) | Out-Null
+    $netTask.Result
+}
+[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType=WindowsRuntime] | Out-Null
+$mgr = Await ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager]::RequestAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager])
+$session = $mgr.GetCurrentSession()
+if ($null -eq $session) {
+    $sessions = $mgr.GetSessions()
+    if ($null -ne $sessions -and $sessions.Count -gt 0) {
+        $session = $sessions | Where-Object { $_.GetPlaybackInfo().PlaybackStatus -eq 'Playing' } | Select-Object -First 1
+        if ($null -eq $session) { $session = $sessions[0] }
+    }
+}
+if ($null -eq $session) {
+    Write-Output 'NO_SESSION'
+    exit 0
+}
+""".strip()
+
+_WIN_SMTC_NOW_PLAYING = r"""
+$pb = $session.GetPlaybackInfo()
+$status = if ($null -ne $pb) { [string]$pb.PlaybackStatus } else { '' }
+$props = Await ($session.TryGetMediaPropertiesAsync()) ([Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties])
+$title = if ($null -ne $props -and $null -ne $props.Title) { ($props.Title -replace "[\r\n\t]+", ' ').Trim() } else { '' }
+$artist = if ($null -ne $props -and $null -ne $props.Artist) { ($props.Artist -replace "[\r\n\t]+", ' ').Trim() } else { '' }
+Write-Output ("{0}`t{1}`t{2}" -f $status, $title, $artist)
+""".strip()
+
+
+def _send_win32_media_key(vk_code: int) -> None:
+    """Send a Win32 hardware media key press/release via user32.keybd_event."""
+    windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        raise MusicError("Win32 user32 is unavailable on this platform")
+    user32 = windll.user32
+    user32.keybd_event(vk_code, 0, 0, 0)
+    user32.keybd_event(vk_code, 0, _KEYEVENTF_KEYUP, 0)
+
+
+def _parse_smtc_now_playing(output: str) -> TrackInfo | None:
+    """Parse 'Status\\tTitle\\tArtist' output from Windows SMTC PowerShell query."""
+    line = output.strip()
+    if not line or line == "NO_SESSION":
+        return None
+    parts = line.split("\t", 2)
+    status = parts[0].strip() if len(parts) > 0 else ""
+    title = parts[1].strip() if len(parts) > 1 else ""
+    artist = parts[2].strip() if len(parts) > 2 else ""
+    if status.lower() in ("stopped", "closed") or not title:
+        return None
+    return TrackInfo(title=title, artist=artist, status=status)
+
+
+class WindowsMusicBackend:
+    """Windows media control via WinRT SMTC (PowerShell 5.1) with Win32 media-key fallback."""
+
+    def __init__(
+        self,
+        shell: str | None = "powershell",
+        key_sender: Callable[[int], None] | None = None,
+    ) -> None:
+        self._shell = shell
+        self._send_key = key_sender or _send_win32_media_key
+
+    def _smtc(self, body: str) -> str:
+        if not self._shell:
+            raise MusicError("PowerShell is unavailable for SMTC")
+        script = f"{_WIN_SMTC_PRELUDE}\n{body}"
+        res = _run(
+            [self._shell, "-NoProfile", "-NonInteractive", "-Command", script],
+            timeout=8.0,
+        )
+        if res.returncode != 0:
+            raise MusicError(res.stderr.strip() or f"powershell exited with {res.returncode}")
+        out = res.stdout.strip()
+        if out == "NO_SESSION":
+            raise NoPlayerError("no active Windows media session")
+        return out
+
+    def _transport(self, smtc_method: str, fallback_vk: int) -> None:
+        if self._shell:
+            try:
+                self._smtc(f"Await ($session.{smtc_method}()) ([bool]) | Out-Null")
+                return
+            except NoPlayerError:
+                raise
+            except MusicError:
+                pass  # Fall back to Win32 hardware media keys if SMTC fails
+        self._send_key(fallback_vk)
+
+    def play(self) -> None:
+        self._transport("TryPlayAsync", _VK_MEDIA_PLAY_PAUSE)
+
+    def pause(self) -> None:
+        self._transport("TryPauseAsync", _VK_MEDIA_PLAY_PAUSE)
+
+    def next_track(self) -> None:
+        self._transport("TrySkipNextAsync", _VK_MEDIA_NEXT_TRACK)
+
+    def previous_track(self) -> None:
+        self._transport("TrySkipPreviousAsync", _VK_MEDIA_PREV_TRACK)
+
+    def now_playing(self) -> TrackInfo | None:
+        if not self._shell:
+            return None
+        out = self._smtc(_WIN_SMTC_NOW_PLAYING)
+        return _parse_smtc_now_playing(out)
+
+
 def get_backend() -> MusicBackend | None:
     """Pick a media control backend for this OS, or None if nothing usable is installed."""
     system = platform.system()
@@ -261,6 +386,8 @@ def get_backend() -> MusicBackend | None:
     elif system == "Darwin":
         if shutil.which("osascript"):
             return MacMusicBackend()
+    elif system == "Windows":
+        return WindowsMusicBackend(shell=shutil.which("powershell"))
     return None
 
 

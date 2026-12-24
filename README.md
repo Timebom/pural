@@ -91,7 +91,7 @@ uv run assistant --factory-defaults      # Force default Whisper + Piper
 | **Reminders** | `"remind me to call mom tomorrow at 9"`, `"what are my reminders"` | Linux, macOS, Windows (`~/.assistant/reminders.json`) |
 | **Alarms** | `"wake me up at 7 am every weekday"`, `"cancel my 7 am alarm"` | Linux, macOS, Windows (shared store + repeat) |
 | **Calendar View** | `"what's on my calendar tomorrow"`, `"what's my next event"` | Linux, macOS, Windows (local `.ics` files in `~/.assistant/calendars`) |
-| **Music Control** | `"play music"`, `"pause"`, `"next song"`, `"what's playing"` | Linux (`playerctl` or `dbus-send` MPRIS), macOS (`osascript` Music/Spotify) |
+| **Music Control** | `"play music"`, `"pause"`, `"next song"`, `"what's playing"` | Linux (`playerctl` or `dbus-send` MPRIS), macOS (`osascript` Music/Spotify), Windows (SMTC / media keys) |
 | **System Volume** | `"set volume to 50"`, `"turn it up"`, `"quieter"`, `"mute"`, `"unmute"` | Linux (`pactl`/`amixer`), macOS (`osascript`), Windows (`pycaw`/PowerShell) |
 | **System Status** | `"how's my battery"`, `"my cpu usage"`, `"system status"` | Linux, macOS, Windows (`psutil`) |
 | **Calculator** | `"what's 12 times 3"`, `"two to the power of ten"` | Linux, macOS, Windows (safe AST parser) |
