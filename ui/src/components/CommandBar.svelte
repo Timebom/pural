@@ -79,7 +79,10 @@
 		bind:value
 		type="text"
 		autocomplete="off"
-		placeholder={awaitingAnswer ? 'Type your answer...' : 'Text here'}
+		aria-label="Command input"
+		aria-keyshortcuts="/"
+		title="Press / to focus"
+		placeholder={awaitingAnswer ? 'Type your answer...' : 'Text here (press / to focus)'}
 		class="text-text-main placeholder:text-text-muted min-w-0 flex-1 bg-(--input-bg) px-4 py-3.5 text-sm outline-none sm:text-base"
 	/>
 

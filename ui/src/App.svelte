@@ -31,7 +31,19 @@
 		}
 	});
 
+	function isEditableTarget(target: EventTarget | null): boolean {
+		if (!(target instanceof HTMLElement)) return false;
+		const tag = target.tagName;
+		return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+	}
+
 	function handleKeydown(event: KeyboardEvent): void {
+		if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+			if (isEditableTarget(event.target)) return;
+			event.preventDefault();
+			commandBar?.focus();
+			return;
+		}
 		if (event.key !== 'Escape') return;
 		if (optionsOpen) {
 			optionsOpen = false;
