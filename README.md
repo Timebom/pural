@@ -2,26 +2,26 @@
 
 A local-first, privacy-preserving, Siri-like voice assistant in pure Python with a minimalist retro 80s Svelte 5 Web UI.
 
-Runs **100% offline** after model download. Optional local LLM routing hooks into **Ollama** or **LM Studio** on `localhost` (or your own LAN GPU) whenever you want natural paraphrases and open chat — and falls back cleanly to deterministic rules when no LLM is running.
+Runs **100% offline** after model download. Ships with a bundled **236 KB pure-NumPy Tiny Intent CNN** for natural command paraphrases with zero GPU or PyTorch required, and optionally hooks into **Ollama** or **LM Studio** on `localhost` (or your own LAN GPU) for open-ended conversation.
 
 ---
 
 ## Highlights
 
 - **Two operating modes**
-  - **Mode A (Rules only):** Fast, deterministic regex + slot parsing with multi-turn follow-up questions. Works on any CPU with zero GPU.
-  - **Mode B (Rules + Local LLM):** Rules run first and always win; unmatched utterances route via structured JSON output + evidence gates through **Ollama** (`:11434`) or **LM Studio** (`:1234`).
+  - **Mode A (Rules + Tiny Intent CNN):** Fast deterministic rules run first, followed by a bundled **236 KB pure-NumPy 1D TextCNN** (`~97.4%` blind test accuracy, `<1 ms` CPU latency, zero ONNX/PyTorch deps) paired with deterministic slot extractors and multi-turn follow-up questions. Works on any CPU with zero GPU.
+  - **Mode B (Rules + Tiny Intent CNN + Local LLM):** Rules and the offline Intent CNN handle tool commands locally in `<1 ms`; unmatched utterances and open chat route via structured JSON output + evidence gates through **Ollama** (`:11434`) or **LM Studio** (`:1234`).
 - **Four ways to run**
   - Text CLI (`python -m assistant`)
   - Push-to-talk (`--voice`)
   - Always-listening wake word (`--wake`)
-  - Localhost Web UI + WebSocket API (`--ui` at `http://127.0.0.1:8765`) with push-to-talk, wake-word toggle, interrupt/stop-speaking (`Esc` or `[■]`), live diagnostics, and settings hot-reload
+  - Localhost Web UI + WebSocket API (`--ui` at `http://127.0.0.1:8765`) with push-to-talk, wake-word toggle, interrupt/stop-speaking (`Esc` or `[■]`), Intent CNN toggle & confidence slider, live diagnostics, and settings hot-reload
 - **Pluggable offline speech stack**
   - **VAD:** Silero VAD (ONNX Runtime, no PyTorch)
   - **Wake word:** openWakeWord (`hey_jarvis` out of the box)
   - **STT:** Faster-Whisper (`whisper`) or Moonshine Voice (`moonshine`)
   - **TTS:** Piper (`piper`), Phonon 31M (`phonon`), Supertonic 3 (`supertonic`), or Kokoro 82M (`kokoro`)
-- **13 built-in tools** — verified live on Linux and macOS (Apple Silicon)
+- **13 built-in tools** — verified across Linux, macOS (Apple Silicon), and Windows
 
 ---
 
@@ -87,12 +87,12 @@ uv run assistant --factory-defaults      # Force default Whisper + Piper
 | Tool | Example Commands | Platform Support |
 |---|---|---|
 | **Time & Date** | `"what time is it"`, `"what's today's date"` | Linux, macOS, Windows |
-| **Timers** | `"set a timer for 5 minutes"`, `"set a timer"` (follow-up) | Linux, macOS, Windows |
+| **Timers** | `"set a timer for 5 minutes"`, `"how much time is left"`, `"cancel my timer"` | Linux, macOS, Windows |
 | **Reminders** | `"remind me to call mom tomorrow at 9"`, `"what are my reminders"` | Linux, macOS, Windows (`~/.assistant/reminders.json`) |
 | **Alarms** | `"wake me up at 7 am every weekday"`, `"cancel my 7 am alarm"` | Linux, macOS, Windows (shared store + repeat) |
 | **Calendar View** | `"what's on my calendar tomorrow"`, `"what's my next event"` | Linux, macOS, Windows (local `.ics` files in `~/.assistant/calendars`) |
 | **Music Control** | `"play music"`, `"pause"`, `"next song"`, `"what's playing"` | Linux (`playerctl` or `dbus-send` MPRIS), macOS (`osascript` Music/Spotify) |
-| **System Volume** | `"set volume to 50"`, `"turn it up"`, `"quieter"` | Linux (`pactl`/`amixer`), macOS (`osascript`), Windows (`pycaw`/PowerShell) |
+| **System Volume** | `"set volume to 50"`, `"turn it up"`, `"quieter"`, `"mute"`, `"unmute"` | Linux (`pactl`/`amixer`), macOS (`osascript`), Windows (`pycaw`/PowerShell) |
 | **System Status** | `"how's my battery"`, `"my cpu usage"`, `"system status"` | Linux, macOS, Windows (`psutil`) |
 | **Calculator** | `"what's 12 times 3"`, `"two to the power of ten"` | Linux, macOS, Windows (safe AST parser) |
 | **Jokes** | `"tell me a joke"` | Linux, macOS, Windows |
@@ -114,6 +114,7 @@ Key sections:
 - `wake`: `phrase`, `threshold`, `cooldown_seconds`
 - `stt`: `engine` (`whisper` | `moonshine`), Whisper `model`/`download_root`/`device`/`compute_type`, `moonshine.model`/`download_root`
 - `tts`: `engine` (`piper` | `phonon` | `supertonic` | `kokoro`), Piper `path`, plus nested engine settings
+- `intent_cnn`: `enabled` (`true`), `path` (`null` = bundled 236 KB int8 `.npz`), `threshold` (`0.75`)
 - `llm`: `enabled`, `backend` (`ollama` | `lmstudio`), `host`, `model`, `temperature`, `history_turns`
 - `tools`: `online`, `weather`, `search`, `reminders.path`, `calendar.path`, `power.enabled`/`dry_run`
 
@@ -121,10 +122,10 @@ Key sections:
 
 ## Privacy Guarantees
 
-- Core voice pipeline (VAD, wake word, STT, rules, tools, TTS) makes **zero network calls** once models are downloaded.
+- Core voice pipeline (VAD, wake word, STT, rules, Tiny Intent CNN, tools, TTS) makes **zero network calls** once models are downloaded.
 - The Web UI server binds strictly to `127.0.0.1` with CORS restricted to `localhost` / `127.0.0.1`.
 - Online tools (`get_weather`, `web_search`) are completely switchable via `tools.online: false`, and web search is never used as an automatic fallback for unrecognized speech.
-- Destructive power commands (`shutdown`, `suspend`) are rules-only (never exposed to the LLM router), require explicit confirmation, warn about pending alarms/reminders, and support `tools.power.dry_run: true`.
+- Destructive power commands (`shutdown`, `suspend`) are strictly rules-only (excluded from both the Tiny Intent CNN and the LLM router), require explicit confirmation, warn about pending alarms/reminders, and support `tools.power.dry_run: true`.
 
 ---
 
@@ -132,7 +133,7 @@ Key sections:
 
 ```
 Microphone -> Silero VAD -> openWakeWord (optional) -> Record until silence -> STT (Whisper / Moonshine)
-    -> AssistantController -> Conversation -> ChainEngine(Rules -> Ollama / LM Studio) -> Dispatcher -> Tool
+    -> AssistantController -> Conversation -> ChainEngine(Rules -> TinyCNN -> Ollama / LM Studio) -> Dispatcher -> Tool
     -> Speaker (Piper / Phonon / Supertonic / Kokoro, chunked interruptible playback) -> Speakers
 
 CLI (__main__.py)  \
@@ -142,7 +143,7 @@ Web UI (server.py) /       ^-- Svelte 5 + TypeScript + Tailwind CSS v4 (ui/)
 
 ---
 
-## Testing & Packaging
+## Testing, Training & Packaging
 
 ```bash
 # Offline unit test suite (no mic, models, or internet required)
@@ -151,6 +152,10 @@ uv run pytest -q
 # Live LLM router scoreboard (requires running Ollama or LM Studio)
 uv run pytest -m live -s
 VA_LIVE_BACKEND=lmstudio uv run pytest -m live -s
+
+# Retrain & export the <1 MB pure-NumPy Tiny Intent CNN (no PyTorch required)
+uv run python training/intent_cnn/train.py --check-grads
+uv run python training/intent_cnn/train.py
 
 # Frontend type-check and production bundle
 bun run --cwd ui check && bun run --cwd ui build

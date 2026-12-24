@@ -167,6 +167,11 @@ export interface AssistantSettings {
 			lang: string;
 		};
 	};
+	intent_cnn: {
+		enabled: boolean;
+		path: string | null;
+		threshold: number;
+	};
 	llm: {
 		enabled: boolean;
 		backend: LLMBackendKind;

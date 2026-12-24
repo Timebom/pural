@@ -138,6 +138,10 @@
 						lang: cfg.tts.kokoro.lang.trim(),
 					},
 				},
+				intent_cnn: {
+					enabled: cfg.intent_cnn.enabled,
+					threshold: Number(cfg.intent_cnn.threshold),
+				},
 				llm: {
 					enabled: cfg.llm.enabled,
 					backend: cfg.llm.backend,
@@ -193,11 +197,63 @@
 		<!-- 1. LLM Setting -->
 		<section class="space-y-4">
 			<div class="border-retro-border flex flex-wrap items-center justify-between gap-2 border-b-2 pb-2">
-				<h2 class="text-lg tracking-wide">LLM Setting</h2>
+				<h2 class="text-lg tracking-wide">LLM &amp; Intent Setting</h2>
 				<label class="retro-btn-sm flex items-center gap-2">
 					<input type="checkbox" bind:checked={cfg.llm.enabled} />
-					<span>{cfg.llm.enabled ? 'MODE B: LLM ON' : 'MODE A: RULES ONLY'}</span>
+					<span>
+						{cfg.llm.enabled
+							? 'MODE B: LLM ON'
+							: cfg.intent_cnn.enabled
+								? 'MODE A: RULES + CNN'
+								: 'MODE A: RULES ONLY'}
+					</span>
 				</label>
+			</div>
+
+			<!-- Offline Tiny Intent CNN -->
+			<div class="border-retro-border bg-secondary/50 space-y-3 rounded-xl border-2 p-3.5">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div>
+						<span class="block text-xs font-bold uppercase text-text-main">
+							Offline Intent CNN (NumPy · &lt;1 MB)
+						</span>
+						<span class="text-xs text-text-muted">
+							Handles natural paraphrases locally before LLM fallback
+						</span>
+					</div>
+					<label
+						class={`retro-btn-sm flex items-center gap-2 ${cfg.intent_cnn.enabled ? 'bg-retro-green/45' : ''}`}
+					>
+						<input type="checkbox" bind:checked={cfg.intent_cnn.enabled} />
+						<span>{cfg.intent_cnn.enabled ? 'CNN: ON' : 'CNN: OFF'}</span>
+					</label>
+				</div>
+
+				<div class={cfg.intent_cnn.enabled ? '' : 'opacity-50'}>
+					<div class="mb-1 flex items-center justify-between gap-2">
+						<label class="text-xs font-bold uppercase text-text-sub" for="cnn-threshold">
+							Confidence Threshold
+						</label>
+						<span class="retro-badge bg-card text-text-main">
+							{Number(cfg.intent_cnn.threshold).toFixed(2)}
+						</span>
+					</div>
+					<input
+						id="cnn-threshold"
+						type="range"
+						min="0.50"
+						max="0.95"
+						step="0.05"
+						disabled={!cfg.intent_cnn.enabled}
+						bind:value={cfg.intent_cnn.threshold}
+						class="accent-retro-purple h-2 w-full cursor-pointer disabled:cursor-not-allowed"
+					/>
+					<div class="mt-1 flex justify-between text-[11px] text-text-muted">
+						<span>0.50 (more flexible)</span>
+						<span>0.75 (default)</span>
+						<span>0.95 (stricter)</span>
+					</div>
+				</div>
 			</div>
 
 			<div class="grid gap-4 sm:grid-cols-2">
