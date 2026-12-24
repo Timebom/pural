@@ -160,6 +160,14 @@ uv run python training/intent_cnn/train.py
 # Frontend type-check and production bundle
 bun run --cwd ui check && bun run --cwd ui build
 
+# Native Desktop Tray App (Tauri v2 — system tray, close-to-tray, global hotkey Ctrl/Cmd+Shift+Space)
+# Linux prerequisite (Debian/Ubuntu):
+#   sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+# macOS / Windows: only Rust + Bun required.
+bun install --cwd ui
+bun run --cwd ui tauri dev        # launches desktop window + auto-starts Pural backend
+bun run --cwd ui tauri build      # builds native .deb/.AppImage/.dmg/.msi/.exe installer
+
 # Build a portable PyInstaller bundle:
 # Linux / macOS -> dist/pural-<version>-<os>-<arch>.tar.gz (+ .sha256)
 ./scripts/package.sh

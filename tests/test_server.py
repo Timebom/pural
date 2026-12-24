@@ -446,3 +446,21 @@ def test_cnn_feedback_api_disabled_by_default_and_clears_on_delete_and_reload(tm
         cleared = client.delete("/api/cnn/feedback").json()
         assert cleared == {"enabled": True, "cleared": 1}
         assert client.get("/api/cnn/feedback").json()["count"] == 0
+
+
+@pytest.mark.parametrize("origin, allowed", [
+    ("http://127.0.0.1:8765", True),
+    ("http://localhost:5173", True),
+    ("tauri://localhost", True),
+    ("http://tauri.localhost", True),
+    ("https://tauri.localhost", True),
+    ("https://evil.example.com", False),
+    ("http://tauri.localhost.evil.com", False),
+])
+def test_cors_allows_localhost_and_tauri_origins_only(tmp_path, origin, allowed):
+    app, _, _ = _make_app(tmp_path)
+    with TestClient(app) as client:
+        resp = client.get("/api/health", headers={"Origin": origin})
+        assert resp.status_code == 200
+        acao = resp.headers.get("access-control-allow-origin")
+        assert (acao == origin) is allowed

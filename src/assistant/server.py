@@ -30,7 +30,10 @@ from assistant.speaker import Speaker
 log = logging.getLogger(__name__)
 
 _HISTORY_LIMIT = 100
-_LOCALHOST_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$"
+_LOCALHOST_ORIGIN_REGEX = (
+    r"^(?:https?://(localhost|127\.0\.0\.1)(:\d+)?|"
+    r"(?:tauri|https?)://tauri\.localhost|tauri://localhost)$"
+)
 
 
 class ChatRequest(BaseModel):

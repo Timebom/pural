@@ -33,6 +33,7 @@ Cargo.lock
 # Extra
 memory/*
 
-# Web UI (Bun / Vite)
+# Web UI (Bun / Vite) & Tauri generated files
 ui/node_modules/
 ui/dist/
+ui/src-tauri/gen/

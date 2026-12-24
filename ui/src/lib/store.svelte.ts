@@ -1,4 +1,5 @@
 import { postCancel, postChat, postMute, postStop, postVoiceListen, postWake } from './api';
+import { wsUrl } from './runtime';
 import type { AssistantState, HistoryItem, ServerFrame } from './types';
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
@@ -46,9 +47,13 @@ export class AssistantStore {
 		if (typeof window === 'undefined' || this.disposed) return;
 		this.clearReconnect();
 		this.connection = 'connecting';
+		void this.openSocket();
+	}
 
-		const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-		const url = `${proto}//${window.location.host}/ws`;
+	private async openSocket(): Promise<void> {
+		if (typeof window === 'undefined' || this.disposed) return;
+		const url = await wsUrl();
+		if (this.disposed) return;
 		const socket = new WebSocket(url);
 		this.ws = socket;
 

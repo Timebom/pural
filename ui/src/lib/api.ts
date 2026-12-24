@@ -1,3 +1,4 @@
+import { apiUrl } from './runtime';
 import type {
 	AudioDevicesResponse,
 	CNNFeedbackResponse,
@@ -8,7 +9,8 @@ import type {
 } from './types';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-	const res = await fetch(url, {
+	const target = await apiUrl(url);
+	const res = await fetch(target, {
 		headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
 		...init,
 	});
