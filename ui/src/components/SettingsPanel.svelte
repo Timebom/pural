@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fetchAudioDevices, fetchConfig, fetchModels, patchConfig } from '../lib/api';
+	import RetroSelect, { type SelectOption } from './RetroSelect.svelte';
 	import type {
 		AssistantSettings,
 		AudioDevice,
@@ -31,6 +32,16 @@
 		'medium_streaming',
 	];
 
+	const MOONSHINE_OPTIONS: SelectOption[] = MOONSHINE_MODELS.map((m) => ({
+		value: m,
+		label: m,
+	}));
+
+	const SEARCH_BACKEND_OPTIONS: SelectOption[] = [
+		{ value: 'duckduckgo', label: 'duckduckgo (private)' },
+		{ value: 'auto', label: 'auto (multi-engine)' },
+	];
+
 	let loading = $state(true);
 	let saving = $state(false);
 	let loadError = $state<string | null>(null);
@@ -48,6 +59,29 @@
 	let audioError = $state<string | null>(null);
 
 	const inputDevices = $derived(audioDevices.filter((d) => d.inputs > 0));
+
+	const micOptions = $derived<SelectOption[]>([
+		{ value: '', label: 'System Default Microphone' },
+		...inputDevices.map((dev) => ({
+			value: String(dev.index),
+			label: `[${dev.index}] ${dev.name}${dev.is_default_input ? ' (default)' : ''}`,
+		})),
+	]);
+
+	const llmModelOptions = $derived.by<SelectOption[]>(() => {
+		if (!cfg) return [];
+		const list: SelectOption[] = [];
+		if (cfg.llm.backend === 'lmstudio') {
+			list.push({ value: '', label: 'Auto-detect loaded model' });
+		}
+		for (const m of models) {
+			list.push({ value: m, label: m });
+		}
+		if (cfg.llm.model && !models.includes(cfg.llm.model)) {
+			list.push({ value: '__custom__', label: `Custom: ${cfg.llm.model}` });
+		}
+		return list;
+	});
 
 	async function refreshModels(backend?: LLMBackendKind, host?: string): Promise<void> {
 		modelsLoading = true;
@@ -323,25 +357,15 @@
 						Model ({cfg.llm.backend})
 					</label>
 					<div class="grid gap-2 sm:grid-cols-2">
-						<select
+						<RetroSelect
 							id="llm-model-select"
-							class="retro-input"
 							value={models.includes(cfg.llm.model) || cfg.llm.model === '' ? cfg.llm.model : '__custom__'}
-							onchange={(e) => {
-								const val = (e.currentTarget as HTMLSelectElement).value;
+							options={llmModelOptions}
+							placeholder="Select a model..."
+							onchange={(val) => {
 								if (cfg && val !== '__custom__') cfg.llm.model = val;
 							}}
-						>
-							{#if cfg.llm.backend === 'lmstudio'}
-								<option value="">Auto-detect loaded model</option>
-							{/if}
-							{#each models as m}
-								<option value={m}>{m}</option>
-							{/each}
-							{#if cfg.llm.model && !models.includes(cfg.llm.model)}
-								<option value="__custom__">Custom: {cfg.llm.model}</option>
-							{/if}
-						</select>
+						/>
 
 						<input
 							type="text"
@@ -398,23 +422,15 @@
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="mic-select">
 						Microphone Input
 					</label>
-					<select
+					<RetroSelect
 						id="mic-select"
-						class="retro-input"
 						value={cfg.audio.input_device === null ? '' : String(cfg.audio.input_device)}
-						onchange={(e) => {
+						options={micOptions}
+						onchange={(v) => {
 							if (!cfg) return;
-							const v = (e.currentTarget as HTMLSelectElement).value;
 							cfg.audio.input_device = v === '' ? null : Number(v);
 						}}
-					>
-						<option value="">System Default Microphone</option>
-						{#each inputDevices as dev}
-							<option value={String(dev.index)}>
-								[{dev.index}] {dev.name}{dev.is_default_input ? ' (default)' : ''}
-							</option>
-						{/each}
-					</select>
+					/>
 					{#if audioError}
 						<p class="mt-1 text-xs text-text-muted">{audioError}</p>
 					{/if}
@@ -510,11 +526,14 @@
 						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="moonshine-model">
 							Moonshine Model
 						</label>
-						<select id="moonshine-model" class="retro-input" bind:value={cfg.stt.moonshine.model}>
-							{#each MOONSHINE_MODELS as m}
-								<option value={m}>{m}</option>
-							{/each}
-						</select>
+						<RetroSelect
+							id="moonshine-model"
+							value={cfg.stt.moonshine.model}
+							options={MOONSHINE_OPTIONS}
+							onchange={(val) => {
+								if (cfg) cfg.stt.moonshine.model = val as MoonshineModelKind;
+							}}
+						/>
 					</div>
 					<div>
 						<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="moonshine-root">
@@ -694,10 +713,11 @@
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="search-backend">
 						Search Backend
 					</label>
-					<select id="search-backend" class="retro-input" bind:value={cfg.tools.search.backend}>
-						<option value="duckduckgo">duckduckgo (private)</option>
-						<option value="auto">auto (multi-engine)</option>
-					</select>
+					<RetroSelect
+						id="search-backend"
+						bind:value={cfg.tools.search.backend}
+						options={SEARCH_BACKEND_OPTIONS}
+					/>
 				</div>
 
 				<div>

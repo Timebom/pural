@@ -24,6 +24,7 @@
 }
 
 :root {
+	color-scheme: light;
 	--bg-primary: #f7f0e1;
 	--bg-secondary: #efe6d4;
 	--bg-tertiary: #e6dcc8;
@@ -44,6 +45,7 @@
 }
 
 [data-theme='dark'] {
+	color-scheme: dark;
 	--bg-primary: #2b2d31;
 	--bg-secondary: #35383d;
 	--bg-tertiary: #3f4248;
@@ -83,6 +85,30 @@
 
 	p {
 		@apply text-text-sub;
+	}
+
+	/* Hide scrollbars cleanly across Windows, macOS, and Linux while preserving scrolling */
+	* {
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+	}
+
+	*::-webkit-scrollbar {
+		display: none;
+		width: 0;
+		height: 0;
+	}
+
+	/* Hide native number-input spinner boxes (which render bright white in Linux WebKitGTK dark mode) */
+	input[type='number'] {
+		-moz-appearance: textfield;
+		appearance: textfield;
+	}
+
+	input[type='number']::-webkit-outer-spin-button,
+	input[type='number']::-webkit-inner-spin-button {
+		-webkit-appearance: none;
+		margin: 0;
 	}
 }
 
