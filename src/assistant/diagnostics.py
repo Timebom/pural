@@ -200,11 +200,12 @@ def _check_intent_cnn(cfg: Settings) -> CheckResult:
     if path.is_file():
         size_kb = path.stat().st_size / 1024.0
         source = "bundled" if cfg.intent_cnn.path is None else str(path)
+        fb = ", session feedback=on" if cfg.intent_cnn.feedback_enabled else ""
         return CheckResult(
             "Models",
             "Intent CNN",
             "ok",
-            f"{source} ({size_kb:.1f} KB, threshold={cfg.intent_cnn.threshold})",
+            f"{source} ({size_kb:.1f} KB, threshold={cfg.intent_cnn.threshold}{fb})",
         )
     return CheckResult("Models", "Intent CNN", "warn", f"missing: {path} (rules-only fallback)")
 

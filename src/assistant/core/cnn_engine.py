@@ -14,10 +14,13 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
+import time
 import zlib
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
@@ -122,6 +125,101 @@ class CNNPrediction:
     label: str
     confidence: float
     top_k: tuple[tuple[str, float], ...]
+
+
+FeedbackReason = Literal["unknown", "low_confidence", "borderline"]
+
+
+@dataclass(frozen=True)
+class FeedbackEntry:
+    """One missed or borderline CNN utterance captured in RAM for the current session."""
+
+    timestamp: float
+    text: str
+    predicted: str
+    confidence: float
+    accepted: bool
+    reason: FeedbackReason
+    top_k: tuple[tuple[str, float], ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "timestamp": self.timestamp,
+            "text": self.text,
+            "predicted": self.predicted,
+            "confidence": round(self.confidence, 4),
+            "accepted": self.accepted,
+            "reason": self.reason,
+            "top_k": [[lbl, round(prob, 4)] for lbl, prob in self.top_k],
+        }
+
+
+class SessionFeedbackLog:
+    """Thread-safe, bounded, RAM-only ring buffer for developer/tester CNN feedback.
+
+    Never writes to disk automatically and is wiped on session close.
+    """
+
+    def __init__(self, max_entries: int = 200, borderline_margin: float = 0.10) -> None:
+        if max_entries < 1:
+            raise ValueError(f"max_entries must be >= 1, got {max_entries}")
+        self._max_entries = int(max_entries)
+        self._borderline_margin = float(borderline_margin)
+        self._entries: deque[FeedbackEntry] = deque(maxlen=self._max_entries)
+        self._lock = threading.Lock()
+
+    @property
+    def max_entries(self) -> int:
+        return self._max_entries
+
+    def record(
+        self,
+        text: str,
+        pred: CNNPrediction,
+        *,
+        threshold: float,
+        accepted: bool,
+    ) -> FeedbackEntry | None:
+        cleaned = text.strip()
+        if not cleaned:
+            return None
+        reason: FeedbackReason | None = None
+        if pred.label == UNKNOWN_INTENT:
+            reason = "unknown"
+        elif not accepted:
+            reason = "low_confidence"
+        elif pred.confidence < min(1.0, threshold + self._borderline_margin):
+            reason = "borderline"
+
+        if reason is None:
+            return None
+
+        entry = FeedbackEntry(
+            timestamp=time.time(),
+            text=cleaned,
+            predicted=pred.label,
+            confidence=pred.confidence,
+            accepted=accepted,
+            reason=reason,
+            top_k=pred.top_k,
+        )
+        with self._lock:
+            self._entries.append(entry)
+        return entry
+
+    def entries(self) -> list[FeedbackEntry]:
+        with self._lock:
+            return list(self._entries)
+
+    def clear(self) -> int:
+        with self._lock:
+            removed = len(self._entries)
+            self._entries.clear()
+            return removed
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._entries)
 
 
 @dataclass(frozen=True)
@@ -278,17 +376,28 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
 class TinyCNNEngine:
     """Pure-NumPy 1D TextCNN IntentEngine: parse(text) -> Intent | None."""
 
-    def __init__(self, weights: TinyCNNWeights, threshold: float = 0.75) -> None:
+    def __init__(
+        self,
+        weights: TinyCNNWeights,
+        threshold: float = 0.75,
+        feedback: SessionFeedbackLog | None = None,
+    ) -> None:
         if not 0.0 <= threshold <= 1.0:
             raise ValueError(f"threshold must be in [0, 1], got {threshold}")
         self._w = weights
         self.threshold = float(threshold)
+        self._feedback = feedback
         self._unk_id = weights.vocab.get(UNK_TOKEN, 1)
 
     @classmethod
-    def from_file(cls, path: str | Path | None = None, threshold: float = 0.75) -> "TinyCNNEngine":
+    def from_file(
+        cls,
+        path: str | Path | None = None,
+        threshold: float = 0.75,
+        feedback: SessionFeedbackLog | None = None,
+    ) -> "TinyCNNEngine":
         resolved = resolve_model_path(Path(path) if path is not None else None)
-        return cls(load_quantized_npz(resolved), threshold=threshold)
+        return cls(load_quantized_npz(resolved), threshold=threshold, feedback=feedback)
 
     @property
     def labels(self) -> tuple[str, ...]:
@@ -355,9 +464,15 @@ class TinyCNNEngine:
 
     def parse(self, text: str) -> Intent | None:
         """IntentEngine interface: classify text, gate by confidence, and extract slots."""
-        pred = self.predict(text, top_k=1)
-        if pred.label == UNKNOWN_INTENT or pred.label in RULES_ONLY_INTENTS:
-            return None
-        if pred.confidence < self.threshold:
+        top_k = 3 if self._feedback is not None else 1
+        pred = self.predict(text, top_k=top_k)
+        accepted = (
+            pred.label != UNKNOWN_INTENT
+            and pred.label not in RULES_ONLY_INTENTS
+            and pred.confidence >= self.threshold
+        )
+        if self._feedback is not None:
+            self._feedback.record(text, pred, threshold=self.threshold, accepted=accepted)
+        if not accepted:
             return None
         return build_intent(pred.label, text, confidence=pred.confidence)

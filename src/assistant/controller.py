@@ -48,6 +48,7 @@ def _build_engine(
     rules: IntentEngine,
     *,
     warm_llm: bool = True,
+    cnn_feedback=None,
 ) -> tuple[IntentEngine, str | None]:
     """Build the intent engine from settings. Returns (engine, llm_problem_or_None)."""
     from assistant.core.chain import ChainEngine
@@ -60,7 +61,13 @@ def _build_engine(
         cnn_path = resolve_model_path(cfg.intent_cnn.path)
         if cnn_path.is_file():
             try:
-                engines.append(TinyCNNEngine.from_file(cnn_path, threshold=cfg.intent_cnn.threshold))
+                engines.append(
+                    TinyCNNEngine.from_file(
+                        cnn_path,
+                        threshold=cfg.intent_cnn.threshold,
+                        feedback=cnn_feedback,
+                    )
+                )
             except Exception as e:
                 log.warning("Intent CNN unavailable (%s); continuing without it", e)
         else:
@@ -111,9 +118,15 @@ class AssistantController:
         self._announcer = Announcer()
         self._gate = AudioGate(self._speak_announcement, self._announcer)
 
+        self._cnn_feedback = None
+        if cfg.intent_cnn.enabled and cfg.intent_cnn.feedback_enabled:
+            from assistant.core.cnn_engine import SessionFeedbackLog
+
+            self._cnn_feedback = SessionFeedbackLog(max_entries=cfg.intent_cnn.feedback_max_entries)
+
         rules = command_engine or build_default_engine()
         if engine is None:
-            engine, self._llm_problem = _build_engine(cfg, rules)
+            engine, self._llm_problem = _build_engine(cfg, rules, cnn_feedback=self._cnn_feedback)
         else:
             self._llm_problem = None
 
@@ -136,6 +149,10 @@ class AssistantController:
     @property
     def llm_problem(self) -> str | None:
         return self._llm_problem
+
+    @property
+    def cnn_feedback(self):
+        return self._cnn_feedback
 
     @property
     def runtime(self) -> ToolRuntime:
@@ -254,6 +271,8 @@ class AssistantController:
         self._closed = True
         self.stop_speaking()
         self._conversation.cancel()
+        if self._cnn_feedback is not None:
+            self._cnn_feedback.clear()
         self._runtime.close()
         self.set_state("idle")
         return self._announcer.drain()

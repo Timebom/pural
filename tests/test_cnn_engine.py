@@ -14,12 +14,14 @@ from assistant.config import (
 from assistant.controller import AssistantController
 from assistant.core.chain import ChainEngine
 from assistant.core.cnn_engine import (
+    CNNPrediction,
     MODEL_FORMAT_VERSION,
     NUM_TOKEN,
     PAD_TOKEN,
     PCT_TOKEN,
     SPECIAL_TOKENS,
     TIME_TOKEN,
+    SessionFeedbackLog,
     TinyCNNEngine,
     default_bundled_model_path,
     dequantize_int8,
@@ -302,3 +304,61 @@ def test_controller_mode_a_uses_cnn_and_respects_disable_or_missing_model(tmp_pa
         assert ctrl_missing.handle_text("what time is it", speak=False).text
     finally:
         ctrl_missing.close()
+
+
+# ---- Session-scoped RAM feedback log ----------------------------------------
+
+def test_session_feedback_log_records_only_misses_and_borderline_and_caps():
+    fb = SessionFeedbackLog(max_entries=3, borderline_margin=0.10)
+
+    # High-confidence hit (>= 0.85) is NOT logged
+    confident = CNNPrediction("tell_joke", 0.96, (("tell_joke", 0.96), ("unknown", 0.02)))
+    assert fb.record("cheer me up", confident, threshold=0.75, accepted=True) is None
+    assert len(fb) == 0
+
+    # Unknown, low_confidence, and borderline ARE logged
+    unk = CNNPrediction(UNKNOWN_INTENT, 0.88, ((UNKNOWN_INTENT, 0.88), ("tell_joke", 0.05)))
+    low = CNNPrediction("set_timer", 0.61, (("set_timer", 0.61), (UNKNOWN_INTENT, 0.30)))
+    border = CNNPrediction("volume_up", 0.79, (("volume_up", 0.79), ("set_volume", 0.12)))
+
+    assert fb.record("hello there", unk, threshold=0.75, accepted=False).reason == "unknown"
+    assert fb.record("put some time on", low, threshold=0.75, accepted=False).reason == "low_confidence"
+    assert fb.record("nudge audio up", border, threshold=0.75, accepted=True).reason == "borderline"
+    assert [e.reason for e in fb.entries()] == ["unknown", "low_confidence", "borderline"]
+
+    # Bounded ring buffer drops oldest when maxlen is exceeded
+    fb.record("fourth vague phrase", unk, threshold=0.75, accepted=False)
+    assert len(fb) == 3
+    assert [e.text for e in fb.entries()] == ["put some time on", "nudge audio up", "fourth vague phrase"]
+
+    assert fb.clear() == 3
+    assert len(fb) == 0
+
+
+def test_controller_feedback_is_off_by_default_and_wipes_on_close(tmp_path):
+    # Default config keeps feedback_enabled=False (zero overhead for normal users)
+    default_cfg = Settings(
+        llm=LLMSettings(enabled=False),
+        tools=ToolsSettings(online=False, reminders=RemindersSettings(path=tmp_path / "rem.json")),
+    )
+    assert default_cfg.intent_cnn.feedback_enabled is False
+    ctrl_default = AssistantController(default_cfg)
+    try:
+        assert ctrl_default.cnn_feedback is None
+    finally:
+        ctrl_default.close()
+
+    # Opt-in config captures missed/unknown CNN utterances and clears automatically on close()
+    dev_cfg = default_cfg.model_copy(
+        update={"intent_cnn": IntentCNNSettings(enabled=True, threshold=0.75, feedback_enabled=True)}
+    )
+    ctrl_dev = AssistantController(dev_cfg)
+    assert ctrl_dev.cnn_feedback is not None
+    ctrl_dev.handle_text("summarize the theory of relativity", speak=False)
+    entries = ctrl_dev.cnn_feedback.entries()
+    assert len(entries) == 1
+    assert entries[0].text == "summarize the theory of relativity"
+    assert entries[0].reason == "unknown"
+
+    ctrl_dev.close()
+    assert len(ctrl_dev.cnn_feedback) == 0

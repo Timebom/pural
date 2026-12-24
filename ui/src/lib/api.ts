@@ -1,5 +1,6 @@
 import type {
 	AudioDevicesResponse,
+	CNNFeedbackResponse,
 	ConfigResponse,
 	LLMBackendKind,
 	ModelsResponse,
@@ -28,6 +29,16 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function fetchStatus(): Promise<StatusResponse> {
 	return request<StatusResponse>('/api/status');
+}
+
+export function fetchCNNFeedback(): Promise<CNNFeedbackResponse> {
+	return request<CNNFeedbackResponse>('/api/cnn/feedback');
+}
+
+export function clearCNNFeedback(): Promise<{ enabled: boolean; cleared: number }> {
+	return request<{ enabled: boolean; cleared: number }>('/api/cnn/feedback', {
+		method: 'DELETE',
+	});
 }
 
 export function fetchConfig(): Promise<ConfigResponse> {

@@ -141,6 +141,7 @@
 				intent_cnn: {
 					enabled: cfg.intent_cnn.enabled,
 					threshold: Number(cfg.intent_cnn.threshold),
+					feedback_enabled: cfg.intent_cnn.feedback_enabled,
 				},
 				llm: {
 					enabled: cfg.llm.enabled,
@@ -253,6 +254,29 @@
 						<span>0.75 (default)</span>
 						<span>0.95 (stricter)</span>
 					</div>
+				</div>
+
+				<div
+					class={`border-retro-border/60 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 ${cfg.intent_cnn.enabled ? '' : 'opacity-50'}`}
+				>
+					<div>
+						<span class="block text-xs font-bold uppercase text-text-sub">
+							Dev Session Feedback Log
+						</span>
+						<span class="text-[11px] text-text-muted">
+							RAM-only log of missed/borderline phrases; auto-cleared on exit
+						</span>
+					</div>
+					<label
+						class={`retro-btn-sm flex items-center gap-2 ${cfg.intent_cnn.feedback_enabled ? 'bg-retro-yellow/45' : ''}`}
+					>
+						<input
+							type="checkbox"
+							disabled={!cfg.intent_cnn.enabled}
+							bind:checked={cfg.intent_cnn.feedback_enabled}
+						/>
+						<span>{cfg.intent_cnn.feedback_enabled ? 'FEEDBACK: ON' : 'FEEDBACK: OFF'}</span>
+					</label>
 				</div>
 			</div>
 

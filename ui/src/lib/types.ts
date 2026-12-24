@@ -171,6 +171,8 @@ export interface AssistantSettings {
 		enabled: boolean;
 		path: string | null;
 		threshold: number;
+		feedback_enabled: boolean;
+		feedback_max_entries: number;
 	};
 	llm: {
 		enabled: boolean;
@@ -212,4 +214,23 @@ export interface ConfigResponse {
 	config: AssistantSettings;
 	path: string;
 	llm_problem: string | null;
+}
+
+export type FeedbackReason = 'unknown' | 'low_confidence' | 'borderline';
+
+export interface CNNFeedbackEntry {
+	timestamp: number;
+	text: string;
+	predicted: string;
+	confidence: number;
+	accepted: boolean;
+	reason: FeedbackReason;
+	top_k: [string, number][];
+}
+
+export interface CNNFeedbackResponse {
+	enabled: boolean;
+	max_entries: number;
+	count: number;
+	entries: CNNFeedbackEntry[];
 }

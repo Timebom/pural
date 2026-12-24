@@ -420,3 +420,29 @@ def test_wake_enabled_is_announced_before_the_wake_loop_speaks(tmp_path, monkeyp
         assert sent.index("wake") < sent.index("user")
     finally:
         state.close()
+
+
+def test_cnn_feedback_api_disabled_by_default_and_clears_on_delete_and_reload(tmp_path):
+    app, _, _ = _make_app(tmp_path)
+    with TestClient(app) as client:
+        # Off by default for normal users
+        off = client.get("/api/cnn/feedback").json()
+        assert off["enabled"] is False and off["count"] == 0 and off["entries"] == []
+
+        # Enable via PATCH /api/config hot-reload
+        patched = client.patch("/api/config", json={"intent_cnn": {"feedback_enabled": True}})
+        assert patched.status_code == 200
+        assert patched.json()["config"]["intent_cnn"]["feedback_enabled"] is True
+
+        # Send a vague/unknown utterance -> captured in RAM
+        client.post("/api/chat", json={"text": "explain quantum entanglement", "speak": False})
+        fb = client.get("/api/cnn/feedback").json()
+        assert fb["enabled"] is True
+        assert fb["count"] == 1
+        assert fb["entries"][0]["text"] == "explain quantum entanglement"
+        assert fb["entries"][0]["reason"] == "unknown"
+
+        # DELETE clears the session log cleanly
+        cleared = client.delete("/api/cnn/feedback").json()
+        assert cleared == {"enabled": True, "cleared": 1}
+        assert client.get("/api/cnn/feedback").json()["count"] == 0

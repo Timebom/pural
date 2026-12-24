@@ -543,6 +543,31 @@ def create_app(
         with state.history_lock:
             return {"history": list(state.history)}
 
+    @app.get("/api/cnn/feedback")
+    async def get_cnn_feedback() -> dict[str, Any]:
+        fb = state.controller.cnn_feedback
+        if fb is None:
+            return {
+                "enabled": False,
+                "max_entries": state.cfg.intent_cnn.feedback_max_entries,
+                "count": 0,
+                "entries": [],
+            }
+        items = fb.entries()
+        return {
+            "enabled": True,
+            "max_entries": fb.max_entries,
+            "count": len(items),
+            "entries": [item.to_dict() for item in items],
+        }
+
+    @app.delete("/api/cnn/feedback")
+    async def clear_cnn_feedback() -> dict[str, Any]:
+        fb = state.controller.cnn_feedback
+        if fb is None:
+            return {"enabled": False, "cleared": 0}
+        return {"enabled": True, "cleared": fb.clear()}
+
     @app.get("/api/config")
     async def get_config() -> dict[str, Any]:
         return {

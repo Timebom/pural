@@ -114,7 +114,7 @@ Key sections:
 - `wake`: `phrase`, `threshold`, `cooldown_seconds`
 - `stt`: `engine` (`whisper` | `moonshine`), Whisper `model`/`download_root`/`device`/`compute_type`, `moonshine.model`/`download_root`
 - `tts`: `engine` (`piper` | `phonon` | `supertonic` | `kokoro`), Piper `path`, plus nested engine settings
-- `intent_cnn`: `enabled` (`true`), `path` (`null` = bundled 236 KB int8 `.npz`), `threshold` (`0.75`)
+- `intent_cnn`: `enabled` (`true`), `path` (`null` = bundled 236 KB int8 `.npz`), `threshold` (`0.75`), `feedback_enabled` (`false` — opt-in RAM-only session log of missed/borderline phrases for developers/testers)
 - `llm`: `enabled`, `backend` (`ollama` | `lmstudio`), `host`, `model`, `temperature`, `history_turns`
 - `tools`: `online`, `weather`, `search`, `reminders.path`, `calendar.path`, `power.enabled`/`dry_run`
 

@@ -1,17 +1,31 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchStatus } from '../lib/api';
-	import type { CheckItem, CheckStatus, StatusResponse } from '../lib/types';
+	import { clearCNNFeedback, fetchCNNFeedback, fetchStatus } from '../lib/api';
+	import type {
+		CheckItem,
+		CheckStatus,
+		CNNFeedbackResponse,
+		FeedbackReason,
+		StatusResponse,
+	} from '../lib/types';
 
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let report = $state<StatusResponse | null>(null);
+	let feedback = $state<CNNFeedbackResponse | null>(null);
+	let copyNotice = $state<string | null>(null);
 
 	const BADGE_STYLE: Record<CheckStatus, string> = {
 		ok: 'bg-retro-green/40',
 		warn: 'bg-retro-yellow/45',
 		fail: 'bg-retro-red/45',
 		off: 'bg-tertiary text-text-muted',
+	};
+
+	const REASON_STYLE: Record<FeedbackReason, string> = {
+		unknown: 'bg-retro-red/35',
+		low_confidence: 'bg-retro-yellow/45',
+		borderline: 'bg-retro-blue/35',
 	};
 
 	const grouped = $derived.by(() => {
@@ -32,11 +46,41 @@
 		loading = true;
 		error = null;
 		try {
-			report = await fetchStatus();
+			const [statusRes, feedbackRes] = await Promise.all([
+				fetchStatus(),
+				fetchCNNFeedback().catch(() => null),
+			]);
+			report = statusRes;
+			feedback = feedbackRes;
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			loading = false;
+		}
+	}
+
+	async function handleClearFeedback(): Promise<void> {
+		try {
+			await clearCNNFeedback();
+			feedback = await fetchCNNFeedback();
+		} catch {
+			// ignore transient clear errors
+		}
+	}
+
+	async function handleCopyFeedback(): Promise<void> {
+		if (!feedback || feedback.entries.length === 0) return;
+		try {
+			await navigator.clipboard.writeText(JSON.stringify(feedback.entries, null, 2));
+			copyNotice = 'COPIED';
+			setTimeout(() => {
+				copyNotice = null;
+			}, 1500);
+		} catch {
+			copyNotice = 'COPY FAILED';
+			setTimeout(() => {
+				copyNotice = null;
+			}, 1500);
 		}
 	}
 
@@ -95,6 +139,59 @@
 				</div>
 			</section>
 		{/each}
+
+		{#if feedback?.enabled}
+			<section class="space-y-2">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<h3 class="text-xs uppercase tracking-wider text-text-muted">
+						// Session CNN Feedback ({feedback.count}/{feedback.max_entries} in RAM)
+					</h3>
+					<div class="flex items-center gap-2">
+						<button
+							type="button"
+							class="retro-btn-sm"
+							disabled={feedback.count === 0}
+							onclick={handleCopyFeedback}
+						>
+							{copyNotice ?? 'COPY JSON'}
+						</button>
+						<button
+							type="button"
+							class="retro-btn-sm"
+							disabled={feedback.count === 0}
+							onclick={handleClearFeedback}
+						>
+							CLEAR
+						</button>
+					</div>
+				</div>
+
+				<div class="border-retro-border divide-retro-border/50 divide-y rounded-lg border-2 bg-primary/50 px-3">
+					{#if feedback.entries.length === 0}
+						<div class="py-3 text-xs text-text-muted">
+							No missed or borderline CNN phrases recorded in this session yet. Cleared automatically on exit.
+						</div>
+					{:else}
+						{#each [...feedback.entries].reverse() as entry}
+							<div class="space-y-1 py-2.5">
+								<div class="flex flex-wrap items-center justify-between gap-2">
+									<span class="text-text-main text-xs font-bold">"{entry.text}"</span>
+									<span class={`retro-badge text-[10px] ${REASON_STYLE[entry.reason]}`}>
+										{entry.reason.replace('_', ' ')}
+									</span>
+								</div>
+								<div class="text-[11px] text-text-sub">
+									Top guesses:
+									{#each entry.top_k as [lbl, prob], i}
+										<span>{i > 0 ? ' · ' : ''}{lbl} ({Math.round(prob * 100)}%)</span>
+									{/each}
+								</div>
+							</div>
+						{/each}
+					{/if}
+				</div>
+			</section>
+		{/if}
 	{:else}
 		<div class="py-10 text-center text-sm text-text-muted">Running diagnostic scan...</div>
 	{/if}

@@ -83,6 +83,8 @@ class IntentCNNSettings(_Section):
     enabled: bool = True
     path: Path | None = None            # None = bundled src/assistant/data/intent_cnn.npz
     threshold: float = Field(0.75, ge=0, le=1)
+    feedback_enabled: bool = False      # opt-in RAM-only session log for developers/testers
+    feedback_max_entries: int = Field(200, ge=10, le=2000)
 
 
 class LLMSettings(_Section):
