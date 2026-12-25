@@ -122,15 +122,27 @@ def test_windows_backend_discovers_shortcuts_and_uwp_and_launches(tmp_path, monk
     apps = backend.discover()
     assert [(a.name, a.kind) for a in apps] == [("Spotify", "shortcut"), ("Calculator", "uwp")]
 
+    spawned: list[tuple[list[str], dict]] = []
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: spawned.append((argv, kw)))
+
+    # Shortcut (.lnk) launches through hidden PowerShell Start-Process trampoline (breaks parent-PID link)
+    backend.launch(apps[0])
+    assert spawned[0][0][:5] == [
+        "powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden"
+    ]
+    assert "Start-Process -FilePath $env:PURAL_LAUNCH_TARGET" in spawned[0][0][-1]
+    assert spawned[0][1]["env"]["PURAL_LAUNCH_TARGET"] == str(tmp_path / "Spotify.lnk")
+    assert spawned[0][1]["close_fds"] is True
+
+    # UWP Store app launches via explorer.exe shell:AppsFolder
+    backend.launch(apps[1])
+    assert spawned[1][0] == ["explorer.exe", "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"]
+
+    # Shell-less fallback still uses os.startfile for .lnk shortcuts
     started: list[str] = []
     monkeypatch.setattr(os, "startfile", lambda p: started.append(p), raising=False)
-    backend.launch(apps[0])
+    WindowsAppBackend(start_menu_dirs=[tmp_path], shell="").launch(apps[0])
     assert started == [str(tmp_path / "Spotify.lnk")]
-
-    spawned: list[list[str]] = []
-    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: spawned.append(argv))
-    backend.launch(apps[1])
-    assert spawned == [["explorer.exe", "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"]]
 
     assert _parse_start_apps("BadLine\nNotes\tApp.Id\n") == [AppEntry("Notes", "App.Id", "uwp")]
 

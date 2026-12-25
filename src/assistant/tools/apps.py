@@ -207,16 +207,28 @@ def _clean_desktop_exec(exec_cmd: str) -> list[str]:
     return cleaned
 
 
-def _spawn_detached(argv: list[str]) -> None:
+def _spawn_detached(
+    argv: list[str],
+    *,
+    env: dict[str, str] | None = None,
+    no_window: bool = False,
+) -> None:
     kwargs: dict = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
+        "close_fds": True,
     }
+    if env is not None:
+        kwargs["env"] = env
     if platform.system() == "Windows":
-        detached = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
         new_group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-        kwargs["creationflags"] = detached | new_group
+        if no_window:
+            # CREATE_NO_WINDOW suppresses console flashes for helper tools (e.g. powershell.exe).
+            flag = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        else:
+            flag = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        kwargs["creationflags"] = flag | new_group
     else:
         kwargs["start_new_session"] = True
     try:
@@ -334,12 +346,17 @@ class WindowsAppBackend:
         if not self._shell:
             return []
         script = 'Get-StartApps | ForEach-Object { "$($_.Name)`t$($_.AppID)" }'
+        run_kwargs: dict = {
+            "capture_output": True,
+            "text": True,
+            "timeout": 8.0,
+        }
+        if platform.system() == "Windows":
+            run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         try:
             res = subprocess.run(
                 [self._shell, "-NoProfile", "-NonInteractive", "-Command", script],
-                capture_output=True,
-                text=True,
-                timeout=8.0,
+                **run_kwargs,
             )
         except (subprocess.SubprocessError, OSError):
             return []
@@ -370,21 +387,43 @@ class WindowsAppBackend:
 
         return entries
 
+    def _launch_via_shell_trampoline(self, target: str) -> None:
+        """Launch via a short-lived hidden PowerShell trampoline so the opened app is NOT
+        a direct child of Pural's backend and survives `taskkill /T` when Pural exits."""
+        assert self._shell is not None
+        env = {**os.environ, "PURAL_LAUNCH_TARGET": target}
+        _spawn_detached(
+            [
+                self._shell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                "Start-Process -FilePath $env:PURAL_LAUNCH_TARGET",
+            ],
+            env=env,
+            no_window=True,
+        )
+
     def launch(self, entry: AppEntry) -> None:
-        if entry.kind == "shortcut":
-            startfile = getattr(os, "startfile", None)
-            if startfile is None:
-                raise AppLaunchError("os.startfile unavailable on this platform")
-            try:
-                startfile(entry.target)
-            except OSError as e:
-                raise AppLaunchError(str(e)) from e
+        if entry.kind in ("shortcut", "binary"):
+            if self._shell:
+                self._launch_via_shell_trampoline(entry.target)
+                return
+            if entry.kind == "shortcut":
+                startfile = getattr(os, "startfile", None)
+                if startfile is None:
+                    raise AppLaunchError("os.startfile unavailable on this platform")
+                try:
+                    startfile(entry.target)
+                except OSError as e:
+                    raise AppLaunchError(str(e)) from e
+                return
+            _spawn_detached([entry.target])
             return
         if entry.kind == "uwp":
-            _spawn_detached(["explorer.exe", f"shell:AppsFolder\\{entry.target}"])
-            return
-        if entry.kind == "binary":
-            _spawn_detached([entry.target])
+            _spawn_detached(["explorer.exe", f"shell:AppsFolder\\{entry.target}"], no_window=True)
             return
         raise AppLaunchError(f"unsupported Windows app kind: {entry.kind}")
 
