@@ -175,6 +175,8 @@ bun run --cwd ui tauri build      # builds native .deb/.rpm/.dmg/.msi/.exe insta
 # Build all-in-one native desktop installers (embeds PyInstaller backend inside Tauri v2):
 # Linux / macOS -> dist/desktop/*.deb, *.rpm, *.dmg (+ .sha256)
 ./scripts/package_desktop.sh
+# Optional (Linux): repackage the built .deb into an AppImage -> dist/desktop/*.AppImage (+ .sha256)
+./scripts/package_appimage.sh
 # Windows (PowerShell) -> dist\desktop\*.exe, *.msi (+ .sha256)
 .\scripts\package_desktop.ps1
 
