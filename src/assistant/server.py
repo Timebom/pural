@@ -57,6 +57,8 @@ def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
         payload["text"] = event.text
     if event.kind == "assistant":
         payload["awaiting_answer"] = event.awaiting_answer
+        if event.card is not None:
+            payload["card"] = event.card
     return payload
 
 
@@ -640,7 +642,10 @@ def create_app(
         if not text:
             raise HTTPException(status_code=422, detail="text must not be empty")
         reply = await asyncio.to_thread(state.controller.handle_text, text, speak=req.speak)
-        return {"text": reply.text, "awaiting_answer": reply.awaiting_answer}
+        out: dict[str, Any] = {"text": reply.text, "awaiting_answer": reply.awaiting_answer}
+        if reply.card is not None:
+            out["card"] = reply.card
+        return out
 
     @app.post("/api/mute")
     async def mute(req: MuteRequest) -> dict[str, Any]:

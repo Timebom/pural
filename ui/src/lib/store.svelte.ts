@@ -117,7 +117,13 @@ export class AssistantStore {
 			this.history = [
 				...this.history,
 				{ type: 'user', text: trimmed, timestamp: now },
-				{ type: 'assistant', text: res.text, awaiting_answer: res.awaiting_answer, timestamp: now },
+				{
+					type: 'assistant',
+					text: res.text,
+					awaiting_answer: res.awaiting_answer,
+					card: res.card,
+					timestamp: now,
+				},
 			];
 			this.awaitingAnswer = res.awaiting_answer;
 		} catch (e) {
@@ -219,6 +225,7 @@ export class AssistantStore {
 						type: 'assistant',
 						text: frame.text,
 						awaiting_answer: frame.awaiting_answer,
+						card: frame.card,
 						timestamp: frame.timestamp,
 					},
 				];

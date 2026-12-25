@@ -16,11 +16,41 @@ export type MoonshineModelKind =
 	| 'small_streaming'
 	| 'medium_streaming';
 
+export type WeatherScene =
+	| 'clear_day'
+	| 'clear_night'
+	| 'partly_cloudy_day'
+	| 'partly_cloudy_night'
+	| 'cloudy'
+	| 'fog'
+	| 'rain'
+	| 'snow'
+	| 'thunderstorm';
+
+export interface WeatherCardData {
+	kind: 'weather';
+	day: 'today' | 'tomorrow';
+	location: string;
+	temperature: number | null;
+	feels_like: number | null;
+	high: number | null;
+	low: number | null;
+	condition: string;
+	scene: WeatherScene;
+	is_day: boolean;
+	humidity: number | null;
+	wind_speed: number | null;
+	code: number;
+}
+
+export type RichCard = WeatherCardData;
+
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';
 	text: string;
 	timestamp: number;
 	awaiting_answer?: boolean;
+	card?: RichCard;
 }
 
 export interface SnapshotFrame {
@@ -46,6 +76,7 @@ export interface TextFrame {
 	text: string;
 	timestamp: number;
 	awaiting_answer?: boolean;
+	card?: RichCard;
 }
 
 export interface MuteFrame {

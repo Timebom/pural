@@ -2,7 +2,7 @@ import httpx
 import pytest
 
 from assistant.tools.search import SearchError, WebSearch, _speakable
-from assistant.tools.weather import WeatherTool, _deg, _pick, _split_request
+from assistant.tools.weather import WeatherTool, _deg, _pick, _split_request, weather_scene
 
 MUMBAI = {"name": "Mumbai", "latitude": 19.07, "longitude": 72.88, "country": "India",
           "country_code": "IN", "admin1": "Maharashtra"}
@@ -17,9 +17,17 @@ def make_tool(default="", log=None):
                 return httpx.Response(200, json={})
             return httpx.Response(200, json={"results": [MUMBAI]})
         if request.url.params.get("current"):
-            return httpx.Response(200, json={"current": {
-                "temperature_2m": 31.4, "apparent_temperature": 36.2, "weather_code": 2,
-                "relative_humidity_2m": 70, "wind_speed_10m": 12.0, "precipitation": 0.0}})
+            return httpx.Response(200, json={
+                "current": {
+                    "temperature_2m": 31.4, "apparent_temperature": 36.2, "weather_code": 2,
+                    "relative_humidity_2m": 70, "wind_speed_10m": 12.0, "precipitation": 0.0,
+                    "is_day": 1,
+                },
+                "daily": {
+                    "temperature_2m_max": [33.0],
+                    "temperature_2m_min": [26.0],
+                },
+            })
         return httpx.Response(200, json={"daily": {
             "time": ["2026-10-29", "2026-10-30"], "weather_code": [2, 61],
             "temperature_2m_max": [33.0, 31.2], "temperature_2m_min": [26.0, 25.1],
@@ -31,12 +39,38 @@ def test_current_weather():
     result = make_tool().get_weather({"location": "in mumbai"})
     assert result.ok
     assert result.message == "In Mumbai it's 31 degrees with partly cloudy skies. It feels like 36."
+    card = result.data["card"]
+    assert card["kind"] == "weather"
+    assert card["day"] == "today"
+    assert card["location"] == "Mumbai"
+    assert (card["temperature"], card["feels_like"], card["high"], card["low"]) == (31, 36, 33, 26)
+    assert card["scene"] == "partly_cloudy_day"
 
 
 def test_tomorrows_forecast_from_the_place_text_or_the_day_slot():
     expected = "Tomorrow in Mumbai, expect light rain, with a high of 31 and a low of 25 degrees."
-    assert make_tool().get_weather({"location": "mumbai tomorrow"}).message == expected
+    res1 = make_tool().get_weather({"location": "mumbai tomorrow"})
+    assert res1.message == expected
+    assert res1.data["card"]["kind"] == "weather"
+    assert res1.data["card"]["day"] == "tomorrow"
+    assert (res1.data["card"]["high"], res1.data["card"]["low"]) == (31, 25)
+    assert res1.data["card"]["scene"] == "rain"
     assert make_tool().get_weather({"day": "tomorrow", "location": "right now in mumbai"}).message == expected
+
+
+@pytest.mark.parametrize("code, is_day, expected", [
+    (0, True, "clear_day"),
+    (0, False, "clear_night"),
+    (2, True, "partly_cloudy_day"),
+    (2, False, "partly_cloudy_night"),
+    (3, True, "cloudy"),
+    (45, True, "fog"),
+    (61, True, "rain"),
+    (73, True, "snow"),
+    (95, True, "thunderstorm"),
+])
+def test_weather_scene_mapping(code, is_day, expected):
+    assert weather_scene(code, is_day=is_day) == expected
 
 
 def test_default_location():

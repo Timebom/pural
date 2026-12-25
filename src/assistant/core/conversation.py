@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 from assistant.core.dispatcher import Dispatcher
 from assistant.core.intents import normalize
@@ -14,6 +15,7 @@ class Reply:
     text: str
     awaiting_answer: bool = False # True: caller should listen again, no wake word
     after: Callable[[], None] | None = field(default=None, compare=False, repr=False)
+    card: dict[str, Any] | None = None
 
 
 class Conversation:
@@ -63,7 +65,8 @@ class Conversation:
         result = self._dispatcher.run(intent)
         if result.follow_up is None:
             self.cancel()
-            return Reply(result.message, after=result.after)
+            card = result.data.get("card") if isinstance(result.data, dict) else None
+            return Reply(result.message, after=result.after, card=card)
         self._retries = self._retries + 1 if is_retry else 0
         if self._retries >= MAX_RETRIES:
             self.cancel()

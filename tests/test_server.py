@@ -464,3 +464,53 @@ def test_cors_allows_localhost_and_tauri_origins_only(tmp_path, origin, allowed)
         assert resp.status_code == 200
         acao = resp.headers.get("access-control-allow-origin")
         assert (acao == origin) is allowed
+
+
+def test_assistant_rich_weather_card_propagates_through_http_and_history(tmp_path):
+    sample_card = {
+        "kind": "weather",
+        "day": "today",
+        "location": "Mumbai",
+        "temperature": 26,
+        "feels_like": 27,
+        "high": 32,
+        "low": 22,
+        "condition": "clear skies",
+        "scene": "clear_day",
+        "is_day": True,
+        "humidity": 65,
+        "wind_speed": 10.0,
+        "code": 0,
+    }
+    cfg = Settings(
+        llm=LLMSettings(enabled=False),
+        tools=ToolsSettings(reminders=RemindersSettings(path=tmp_path / "reminders.json")),
+    )
+
+    def controller_factory(settings: Settings) -> AssistantController:
+        def runtime_factory(notify, s):
+            d = Dispatcher()
+            timers = TimerManager(on_fire=notify)
+            reminders = ReminderService(s.tools.reminders.path, on_fire=notify)
+            d.register(
+                "get_weather",
+                lambda slots: ToolResult(True, "In Mumbai it's 26 degrees with clear skies.", {"card": sample_card}),
+            )
+            return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders)
+
+        return AssistantController(settings, speaker=None, runtime_factory=runtime_factory)
+
+    app = create_app(
+        cfg,
+        config_path=tmp_path / "config.yaml",
+        controller_factory=controller_factory,
+        enable_default_voice=False,
+    )
+    with TestClient(app) as client:
+        resp = client.post("/api/chat", json={"text": "what's the weather in Mumbai", "speak": False})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["card"] == sample_card
+
+        hist = client.get("/api/history").json()["history"]
+        assert hist[-1]["card"] == sample_card

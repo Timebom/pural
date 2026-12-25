@@ -56,6 +56,25 @@ def _deg(value: float) -> str:
     return f"minus {abs(n)}" if n < 0 else str(n)
 
 
+def weather_scene(code: int, *, is_day: bool = True) -> str:
+    """Map WMO weather code + day/night flag to a pixel-art UI scene identifier."""
+    if code == 0:
+        return "clear_day" if is_day else "clear_night"
+    if code in (1, 2):
+        return "partly_cloudy_day" if is_day else "partly_cloudy_night"
+    if code == 3:
+        return "cloudy"
+    if code in (45, 48):
+        return "fog"
+    if code in (71, 73, 75, 77, 85, 86):
+        return "snow"
+    if code in (95, 96, 99):
+        return "thunderstorm"
+    if code in (51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82):
+        return "rain"
+    return "partly_cloudy_day" if is_day else "partly_cloudy_night"
+
+
 class WeatherTool:
     def __init__(self, default_location: str = "", timeout: float = 8.0,
                  client: httpx.Client | None = None) -> None:
@@ -86,7 +105,9 @@ class WeatherTool:
             params["forecast_days"] = 2
         else:
             params["current"] = ("temperature_2m,apparent_temperature,weather_code,"
-                                 "relative_humidity_2m,wind_speed_10m,precipitation")
+                                 "relative_humidity_2m,wind_speed_10m,precipitation,is_day")
+            params["daily"] = "temperature_2m_max,temperature_2m_min"
+            params["forecast_days"] = 1
         response = self._client.get(FORECAST_URL, params=params)
         response.raise_for_status()
         return response.json()
@@ -109,23 +130,62 @@ class WeatherTool:
             name = geo["name"]
             if day == "tomorrow":
                 daily = payload["daily"]
-                sky = _SKY.get(daily["weather_code"][1], "unsettled weather")
+                code = int(daily["weather_code"][1])
+                sky = _SKY.get(code, "unsettled weather")
                 hi, lo = daily["temperature_2m_max"][1], daily["temperature_2m_min"][1]
+                card = {
+                    "kind": "weather",
+                    "day": "tomorrow",
+                    "location": name,
+                    "temperature": None,
+                    "feels_like": None,
+                    "high": round(hi),
+                    "low": round(lo),
+                    "condition": sky,
+                    "scene": weather_scene(code, is_day=True),
+                    "is_day": True,
+                    "humidity": None,
+                    "wind_speed": None,
+                    "code": code,
+                }
                 return ToolResult(
                     True,
                     f"Tomorrow in {name}, expect {sky}, with a high of {_deg(hi)} "
                     f"and a low of {_deg(lo)} degrees.",
-                    {"location": name, "high": hi, "low": lo, "code": daily["weather_code"][1]})
+                    {"location": name, "high": hi, "low": lo, "code": code, "card": card})
             cur = payload["current"]
             temp, feels = cur["temperature_2m"], cur["apparent_temperature"]
-            sky = _SKY.get(cur["weather_code"], "unsettled weather")
+            code = int(cur["weather_code"])
+            is_day = bool(cur.get("is_day", 1))
+            sky = _SKY.get(code, "unsettled weather")
+            daily = payload.get("daily") or {}
+            hi_list = daily.get("temperature_2m_max") or []
+            lo_list = daily.get("temperature_2m_min") or []
+            hi = round(hi_list[0]) if hi_list else None
+            lo = round(lo_list[0]) if lo_list else None
             message = f"In {name} it's {_deg(temp)} degrees with {sky}."
             if abs(round(feels) - round(temp)) >= 2:
                 message += f" It feels like {_deg(feels)}."
+            card = {
+                "kind": "weather",
+                "day": "today",
+                "location": name,
+                "temperature": round(temp),
+                "feels_like": round(feels),
+                "high": hi,
+                "low": lo,
+                "condition": sky,
+                "scene": weather_scene(code, is_day=is_day),
+                "is_day": is_day,
+                "humidity": cur.get("relative_humidity_2m"),
+                "wind_speed": cur.get("wind_speed_10m"),
+                "code": code,
+            }
             return ToolResult(True, message, {
                 "location": name, "temperature": temp, "feels_like": feels,
+                "high": hi, "low": lo,
                 "humidity": cur["relative_humidity_2m"], "wind_speed": cur["wind_speed_10m"],
-                "code": cur["weather_code"]})
+                "code": code, "card": card})
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
             log.warning("weather lookup failed: %s", e)
             return ToolResult(False, "I couldn't reach the weather service right now.")

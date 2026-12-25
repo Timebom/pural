@@ -5,6 +5,7 @@ import type {
 	ConfigResponse,
 	LLMBackendKind,
 	ModelsResponse,
+	RichCard,
 	StatusResponse,
 } from './types';
 
@@ -66,7 +67,10 @@ export function fetchAudioDevices(): Promise<AudioDevicesResponse> {
 	return request<AudioDevicesResponse>('/api/audio/devices');
 }
 
-export function postChat(text: string, speak = true): Promise<{ text: string; awaiting_answer: boolean }> {
+export function postChat(
+	text: string,
+	speak = true,
+): Promise<{ text: string; awaiting_answer: boolean; card?: RichCard }> {
 	return request('/api/chat', {
 		method: 'POST',
 		body: JSON.stringify({ text, speak }),

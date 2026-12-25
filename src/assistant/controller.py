@@ -4,7 +4,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 from assistant.announcer import Announcer, AudioGate
 from assistant.config import Settings
@@ -28,6 +28,7 @@ class AssistantEvent:
     text: str = ""
     state: AssistantState | None = None
     awaiting_answer: bool = False
+    card: dict[str, Any] | None = None
     timestamp: float = field(default_factory=time.time)
 
 
@@ -242,6 +243,7 @@ class AssistantController:
                     kind="assistant",
                     text=reply.text,
                     awaiting_answer=reply.awaiting_answer,
+                    card=reply.card,
                 )
             )
             if speak:

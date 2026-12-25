@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import CommandBar from './components/CommandBar.svelte';
 	import OptionsDrawer from './components/OptionsDrawer.svelte';
+	import WeatherCard from './components/WeatherCard.svelte';
 	import { isTauriApp, quitDesktopApp } from './lib/runtime';
 	import { assistantStore } from './lib/store.svelte';
 	import type { AssistantState } from './lib/types';
@@ -286,6 +287,10 @@
 						<div class="border-retro-border bg-retro-yellow/35 max-w-[88%] rounded-2xl border-2 px-5 py-2.5 text-center shadow-[3px_3px_0_var(--shadow-color)]">
 							<p class="text-text-main text-sm font-bold">{item.text}</p>
 						</div>
+					</div>
+				{:else if item.card?.kind === 'weather'}
+					<div class="flex justify-start">
+						<WeatherCard card={item.card} spokenText={item.text} />
 					</div>
 				{:else}
 					<div class="flex justify-start">
