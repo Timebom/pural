@@ -175,6 +175,14 @@ CASES = [
     ("open an app", "open_app", {}),
     ("start a 5 minute timer", "set_timer", {"duration": "5 minute"}),
     ("start the music", "play_music", {}),
+    # dictionary (explicit definitions; multi-word "what does shut down mean" stays unmatched)
+    ("define love", "define_word", {"word": "love"}),
+    ("can you define serendipity", "define_word", {"word": "serendipity"}),
+    ("what's the meaning of ephemeral", "define_word", {"word": "ephemeral"}),
+    ("definition of empathy", "define_word", {"word": "empathy"}),
+    ("what does ephemeral mean", "define_word", {"word": "ephemeral"}),
+    ("look up love in the dictionary", "define_word", {"word": "love"}),
+    ("define a word", "define_word", {}),
 ]
 NOT_MATCHED = [
     # questions about OTHER things must not get this computer's numbers

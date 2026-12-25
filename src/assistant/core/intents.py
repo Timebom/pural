@@ -7,7 +7,7 @@ from assistant.interfaces import Intent
 # Safety-critical power commands are NEVER classified by ML models (rules-only).
 RULES_ONLY_INTENTS: tuple[str, ...] = ("shutdown", "suspend")
 # Explicit action intents handled by Rules + LLM router (intentionally kept out of the 27-class CNN).
-RULES_AND_LLM_INTENTS: tuple[str, ...] = ("open_app",)
+RULES_AND_LLM_INTENTS: tuple[str, ...] = ("open_app", "define_word")
 
 CLASSIFIER_INTENTS: tuple[str, ...] = (
     "get_time",

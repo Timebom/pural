@@ -349,12 +349,15 @@ def _check_tools(cfg: Settings, probes: Probes) -> list[CheckResult]:
     if not cfg.tools.online:
         results.append(CheckResult("Tools", "Weather", "off", "online tools disabled in config"))
         results.append(CheckResult("Tools", "Web search", "off", "online tools disabled in config"))
+        results.append(CheckResult("Tools", "Dictionary", "off", "online tools disabled in config"))
     else:
         if probes.has_module("httpx"):
             loc = cfg.tools.weather.default_location or "ask each time"
             results.append(CheckResult("Tools", "Weather", "ok", f"Open-Meteo ready (default_location={loc})"))
+            results.append(CheckResult("Tools", "Dictionary", "ok", "dictionaryapi.dev ready"))
         else:
             results.append(CheckResult("Tools", "Weather", "fail", "httpx not installed"))
+            results.append(CheckResult("Tools", "Dictionary", "fail", "httpx not installed"))
 
         if probes.has_module("ddgs"):
             results.append(

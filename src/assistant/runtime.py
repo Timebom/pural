@@ -13,6 +13,7 @@ from assistant.tools import calculator, chat, clock, fun
 from assistant.tools.apps import AppLauncher
 from assistant.tools.apps import get_backend as get_app_backend
 from assistant.tools.calendar import CalendarView
+from assistant.tools.dictionary import DictionaryTool
 from assistant.tools.music import MusicControl
 from assistant.tools.music import get_backend as get_music_backend
 from assistant.tools.power import PowerControl
@@ -96,13 +97,16 @@ def build_runtime(
         weather = WeatherTool(cfg.weather.default_location, cfg.weather.timeout)
         search = WebSearch(cfg.search.region, cfg.search.backend,
             cfg.search.max_results, cfg.search.timeout)
+        dictionary = DictionaryTool()
         d.register("get_weather", weather.get_weather)
         d.register("web_search", search.web_search)
+        d.register("define_word", dictionary.define_word)
     else:
         def offline(slots: dict[str, str]) -> ToolResult:
             return ToolResult(False, "Online tools are turned off in my settings.")
         d.register("get_weather", offline)
         d.register("web_search", offline)
+        d.register("define_word", offline)
     return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders)
 
 

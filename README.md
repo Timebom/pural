@@ -21,7 +21,7 @@ Runs **100% offline** after model download. Ships with a bundled **236 KB pure-N
   - **Wake word:** openWakeWord (`hey_jarvis` out of the box)
   - **STT:** Faster-Whisper (`whisper`) or Moonshine Voice (`moonshine`)
   - **TTS:** Piper (`piper`), Phonon 31M (`phonon`), Supertonic 3 (`supertonic`), or Kokoro 82M (`kokoro`)
-- **14 built-in tools** — verified across Linux, macOS (Apple Silicon), and Windows
+- **15 built-in tools** — verified across Linux, macOS (Apple Silicon), and Windows
 
 ---
 
@@ -82,7 +82,7 @@ uv run assistant --factory-defaults      # Force default Whisper + Piper
 
 ---
 
-## Tools (14 Built-In)
+## Tools (15 Built-In)
 
 | Tool | Example Commands | Platform Support |
 |---|---|---|
@@ -100,6 +100,7 @@ uv run assistant --factory-defaults      # Force default Whisper + Piper
 | **Power** | `"suspend"`, `"shut down the computer"` (strict confirmation + `dry_run`) | Linux (`systemctl`/`loginctl`), macOS (`osascript`/`pmset`), Windows |
 | **Weather** *(optional)* | `"weather in Mumbai"`, `"will it rain tomorrow"` | Open-Meteo (disabled when `tools.online: false`) |
 | **Web Search** *(optional)* | `"search for python asyncio"` (explicit commands only) | DuckDuckGo via `ddgs` (disabled when `tools.online: false`) |
+| **Dictionary** *(optional)* | `"define serendipity"`, `"meaning of love"`, `"what does ephemeral mean"` | Free Dictionary API (`dictionaryapi.dev`, disabled when `tools.online: false`) |
 
 ---
 

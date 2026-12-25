@@ -43,7 +43,27 @@ export interface WeatherCardData {
 	code: number;
 }
 
-export type RichCard = WeatherCardData;
+export interface DictionaryDefinition {
+	definition: string;
+	example: string | null;
+}
+
+export interface DictionaryMeaning {
+	part_of_speech: string;
+	definitions: DictionaryDefinition[];
+	synonyms: string[];
+	antonyms: string[];
+}
+
+export interface DictionaryCardData {
+	kind: 'dictionary';
+	word: string;
+	phonetic: string;
+	audio: string;
+	meanings: DictionaryMeaning[];
+}
+
+export type RichCard = WeatherCardData | DictionaryCardData;
 
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';

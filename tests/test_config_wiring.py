@@ -107,4 +107,4 @@ def test_frozen_intent_taxonomy_matches_registered_tools_and_excludes_power(regi
 def test_offline_mode_still_registers_the_online_intents(tmp_path):
     cfg = ToolsSettings(online=False, reminders=RemindersSettings(path=tmp_path / "r.json"))
     dispatcher = build_dispatcher(lambda message: None, cfg)
-    assert {"get_weather", "web_search"} <= set(dispatcher._tools)
+    assert {"get_weather", "web_search", "define_word"} <= set(dispatcher._tools)

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import CommandBar from './components/CommandBar.svelte';
+	import DictionaryCard from './components/DictionaryCard.svelte';
 	import OptionsDrawer from './components/OptionsDrawer.svelte';
 	import WeatherCard from './components/WeatherCard.svelte';
 	import { isTauriApp, quitDesktopApp } from './lib/runtime';
@@ -291,6 +292,10 @@
 				{:else if item.card?.kind === 'weather'}
 					<div class="flex justify-start">
 						<WeatherCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'dictionary'}
+					<div class="flex justify-start">
+						<DictionaryCard card={item.card} spokenText={item.text} />
 					</div>
 				{:else}
 					<div class="flex justify-start">

@@ -52,6 +52,16 @@ def build_default_engine() -> RuleEngine:
         _STATUS + rf"(?:\b{_MACHINE}\s+(?:status|stats|health)\b"
         rf"|\bhow(?:'s| is)\s+(?:my|this)\s+{_MACHINE}\b)")
 
+    # Dictionary: explicit word definitions (above web_search so "look up X in the dictionary" wins).
+    e.add("define_word", _POLITE + r"(?:define|dictionary)\s+(?:a\s+word\s*)?$")
+    e.add("define_word", _POLITE + r"(?:define|dictionary)\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s*$")
+    e.add("define_word",
+        _POLITE + r"(?:what(?:'s| is)\s+)?(?:the\s+)?(?:definition|meaning)\s+of\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s*$")
+    e.add("define_word",
+        r"^what\s+does\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s+mean\s*$")
+    e.add("define_word",
+        _POLITE + r"look\s+up\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s+in\s+(?:the\s+)?dictionary\s*$")
+
     # Web search: explicit commands anchored at sentence start so "how does google work" stays chat.
     e.add("web_search",
         _POLITE + r"(?:search|look up|google)\s+(?:(?:the\s+)?(?:web|internet|online)\s+)?(?:for\s+)?(?P<query>.+)")
