@@ -1,0 +1,96 @@
+<script lang="ts">
+	import RetroSelect, { type SelectOption } from '../RetroSelect.svelte';
+	import type { AssistantSettings } from '../../lib/types';
+
+	interface Props {
+		cfg: AssistantSettings;
+	}
+
+	let { cfg = $bindable() }: Props = $props();
+
+	const SEARCH_BACKEND_OPTIONS: SelectOption[] = [
+		{ value: 'duckduckgo', label: 'duckduckgo (private)' },
+		{ value: 'auto', label: 'auto (multi-engine)' },
+	];
+</script>
+
+<div class="space-y-5">
+	<div class="border-retro-border flex flex-wrap items-center justify-between gap-2 border-b-2 pb-2.5">
+		<div>
+			<h2 class="text-base font-bold tracking-wide">Tools &amp; Privacy</h2>
+			<p class="text-[11px] text-text-muted">
+				Control online lookups, local calendar, and system power permissions
+			</p>
+		</div>
+		<label
+			class={`retro-btn-sm flex items-center gap-2 ${cfg.tools.online ? 'bg-retro-green/40' : ''}`}
+		>
+			<input type="checkbox" bind:checked={cfg.tools.online} />
+			<span>{cfg.tools.online ? 'ONLINE: ON' : 'OFFLINE ONLY'}</span>
+		</label>
+	</div>
+
+	<div class="grid gap-4 sm:grid-cols-2">
+		<div>
+			<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="weather-city">
+				Default Weather City
+			</label>
+			<input
+				id="weather-city"
+				type="text"
+				class="retro-input"
+				bind:value={cfg.tools.weather.default_location}
+				placeholder="Blank = ask each time"
+			/>
+		</div>
+
+		<div>
+			<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="search-backend">
+				Search Backend
+			</label>
+			<RetroSelect
+				id="search-backend"
+				bind:value={cfg.tools.search.backend}
+				options={SEARCH_BACKEND_OPTIONS}
+			/>
+		</div>
+
+		<div>
+			<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="search-region">
+				Search Region
+			</label>
+			<input id="search-region" type="text" class="retro-input" bind:value={cfg.tools.search.region} />
+		</div>
+
+		<div>
+			<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="cal-path">
+				Calendar Path (.ics)
+			</label>
+			<input id="cal-path" type="text" class="retro-input" bind:value={cfg.tools.calendar.path} />
+		</div>
+	</div>
+
+	<!-- Power Safety Controls -->
+	<div class="border-retro-border bg-secondary/45 space-y-2.5 rounded-xl border-2 p-3.5">
+		<div>
+			<span class="block text-xs font-bold uppercase text-text-main">Power Control Safety</span>
+			<span class="text-[11px] text-text-muted">
+				Shutdown &amp; sleep always require voice/text confirmation and never route through AI
+			</span>
+		</div>
+		<div class="flex flex-wrap gap-2.5">
+			<label
+				class={`retro-btn-sm flex items-center gap-2 ${cfg.tools.power.enabled ? 'bg-retro-green/35' : ''}`}
+			>
+				<input type="checkbox" bind:checked={cfg.tools.power.enabled} />
+				<span>POWER: {cfg.tools.power.enabled ? 'ON' : 'OFF'}</span>
+			</label>
+			<label
+				class={`retro-btn-sm flex items-center gap-2 ${cfg.tools.power.dry_run ? 'bg-retro-yellow/45' : ''}`}
+			>
+				<input type="checkbox" bind:checked={cfg.tools.power.dry_run} />
+				<span>DRY-RUN: {cfg.tools.power.dry_run ? 'ON' : 'OFF'}</span>
+			</label>
+		</div>
+	</div>
+</div>

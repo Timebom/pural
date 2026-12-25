@@ -3,7 +3,7 @@
 	import CommandBar from './components/CommandBar.svelte';
 	import DictionaryCard from './components/DictionaryCard.svelte';
 	import MusicCard from './components/MusicCard.svelte';
-	import OptionsDrawer from './components/OptionsDrawer.svelte';
+	import OptionsDrawer, { type DrawerTab } from './components/OptionsDrawer.svelte';
 	import SystemStatusCard from './components/SystemStatusCard.svelte';
 	import TimerCard from './components/TimerCard.svelte';
 	import WeatherCard from './components/WeatherCard.svelte';
@@ -13,7 +13,7 @@
 
 	let input = $state('');
 	let optionsOpen = $state(false);
-	let optionsTab = $state<'settings' | 'status'>('settings');
+	let optionsTab = $state<DrawerTab>('general');
 	let logContainer = $state<HTMLElement | null>(null);
 	let commandBar = $state<{ focus: () => void } | null>(null);
 
@@ -95,8 +95,8 @@
 		await assistantStore.triggerListen();
 	}
 
-	function openSettingsFromBanner(): void {
-		optionsTab = 'settings';
+	function openSettingsFromBanner(target: DrawerTab = 'general'): void {
+		optionsTab = target;
 		optionsOpen = true;
 	}
 </script>
@@ -166,7 +166,7 @@
 			{#if assistantStore.ttsProblem}
 				<button
 					type="button"
-					onclick={openSettingsFromBanner}
+					onclick={() => openSettingsFromBanner('models')}
 					class="border-retro-border bg-retro-yellow/25 hover:bg-retro-yellow/40 cursor-pointer rounded-lg border-2 px-3 py-1.5 text-xs transition-colors"
 				>
 					Voice muted (models missing) · click to select or download Models Directory
@@ -176,7 +176,7 @@
 			{#if assistantStore.llmProblem}
 				<button
 					type="button"
-					onclick={openSettingsFromBanner}
+					onclick={() => openSettingsFromBanner('ai')}
 					class="border-retro-border bg-retro-yellow/25 hover:bg-retro-yellow/40 cursor-pointer rounded-lg border-2 px-3 py-1.5 text-xs transition-colors"
 				>
 					Mode A (rules only) · {assistantStore.llmProblem}
@@ -196,10 +196,7 @@
 		<!-- OPTIONS / SETTINGS PAGE (matches Sketch 3: panel fused directly above bottom command bar) -->
 		<div class="flex min-h-0 flex-1 flex-col justify-end pt-2">
 			<div class="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col justify-end">
-				<OptionsDrawer
-					bind:activeTab={optionsTab}
-					onClose={() => (optionsOpen = false)}
-				/>
+				<OptionsDrawer bind:activeTab={optionsTab} />
 				<CommandBar
 					bind:this={commandBar}
 					bind:value={input}
