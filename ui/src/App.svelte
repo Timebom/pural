@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import CommandBar from './components/CommandBar.svelte';
 	import OptionsDrawer from './components/OptionsDrawer.svelte';
+	import { isTauriApp, quitDesktopApp } from './lib/runtime';
 	import { assistantStore } from './lib/store.svelte';
 	import type { AssistantState } from './lib/types';
 
@@ -38,6 +39,16 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
+		if (
+			isTauriApp() &&
+			(event.ctrlKey || event.metaKey) &&
+			!event.altKey &&
+			event.key.toLowerCase() === 'q'
+		) {
+			event.preventDefault();
+			void quitDesktopApp();
+			return;
+		}
 		if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey) {
 			if (isEditableTarget(event.target)) return;
 			event.preventDefault();

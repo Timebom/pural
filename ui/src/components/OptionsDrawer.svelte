@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isTauriApp, quitDesktopApp } from '../lib/runtime';
 	import { assistantStore } from '../lib/store.svelte';
 	import DiagnosticsPanel from './DiagnosticsPanel.svelte';
 	import SettingsPanel from './SettingsPanel.svelte';
@@ -9,6 +10,7 @@
 	}
 
 	let { activeTab = $bindable('settings'), onClose }: Props = $props();
+	const inDesktopApp = isTauriApp();
 </script>
 
 <section
@@ -70,6 +72,16 @@
 			>
 				BACK
 			</button>
+			{#if inDesktopApp}
+				<button
+					type="button"
+					class="retro-btn-sm bg-retro-red/40 hover:bg-retro-red/55"
+					onclick={() => quitDesktopApp()}
+					title="Quit Pural completely and stop background server (Ctrl+Q)"
+				>
+					QUIT
+				</button>
+			{/if}
 		</div>
 	</div>
 

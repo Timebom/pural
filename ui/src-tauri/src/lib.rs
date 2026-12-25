@@ -8,16 +8,21 @@ use std::time::Duration;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 const DEFAULT_PORT: u16 = 8765;
 const DEFAULT_TOGGLE_SHORTCUT: &str = "Control+Shift+Space";
+#[cfg(target_os = "linux")]
+const GNOME_CUSTOM_SCHEMA: &str = "org.gnome.settings-daemon.plugins.media-keys";
+#[cfg(target_os = "linux")]
+const GNOME_BINDING_PATH: &str =
+    "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/pural-toggle/";
 
 struct BackendState {
     port: u16,
     child: Mutex<Option<Child>>,
     quitting: AtomicBool,
-    close_to_tray: AtomicBool,
+    hide_on_close: AtomicBool,
     current_shortcut: Mutex<Option<Shortcut>>,
 }
 
@@ -27,21 +32,23 @@ impl BackendState {
             port,
             child: Mutex::new(None),
             quitting: AtomicBool::new(false),
-            close_to_tray: AtomicBool::new(false),
+            hide_on_close: AtomicBool::new(false),
             current_shortcut: Mutex::new(None),
         }
     }
 
-    fn set_close_to_tray(&self, enabled: bool) {
-        self.close_to_tray.store(enabled, Ordering::SeqCst);
+    fn set_hide_on_close(&self, enabled: bool) {
+        self.hide_on_close.store(enabled, Ordering::SeqCst);
     }
 
     fn should_hide_on_close(&self) -> bool {
-        self.close_to_tray.load(Ordering::SeqCst) && !self.quitting.load(Ordering::SeqCst)
+        self.hide_on_close.load(Ordering::SeqCst) && !self.quitting.load(Ordering::SeqCst)
     }
 
     fn stop_backend(&self) {
         self.quitting.store(true, Ordering::SeqCst);
+        #[cfg(unix)]
+        cleanup_ipc_socket();
         if let Ok(mut guard) = self.child.lock() {
             if let Some(mut child) = guard.take() {
                 terminate_process_tree(&mut child);
@@ -49,6 +56,277 @@ impl BackendState {
         }
     }
 }
+
+// ---- Single-instance Unix IPC (--toggle / --show / --quit) ------------------
+
+#[cfg(unix)]
+fn ipc_socket_path() -> PathBuf {
+    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let dir = PathBuf::from(runtime_dir);
+        if dir.is_dir() {
+            return dir.join("pural-desktop.sock");
+        }
+    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "user".to_string());
+    std::env::temp_dir().join(format!("pural-desktop-{user}.sock"))
+}
+
+#[cfg(unix)]
+fn cleanup_ipc_socket() {
+    let _ = std::fs::remove_file(ipc_socket_path());
+}
+
+#[cfg(unix)]
+fn send_ipc_command(cmd: &str) -> bool {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+
+    let path = ipc_socket_path();
+    if let Ok(mut stream) = UnixStream::connect(&path) {
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+        if writeln!(stream, "{cmd}").is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Handle fast CLI IPC flags (`--toggle`, `--show`, `--quit`) and single-instance focus
+/// before initializing GTK/WebKit. Returns `true` if the command was handled and the process
+/// should exit immediately.
+pub fn handle_cli_ipc() -> bool {
+    #[cfg(unix)]
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if args.iter().any(|a| a == "--quit") {
+            let _ = send_ipc_command("quit");
+            return true;
+        }
+        if args.iter().any(|a| a == "--toggle") {
+            if send_ipc_command("toggle") {
+                return true;
+            }
+            // No running instance yet — fall through and launch Pural normally.
+            return false;
+        }
+        if args.iter().any(|a| a == "--show") {
+            if send_ipc_command("show") {
+                return true;
+            }
+            return false;
+        }
+        // Normal launch (e.g. clicking Pural icon in GNOME Activities): if already running
+        // in the background, summon its window instead of starting a duplicate instance.
+        if send_ipc_command("show") {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(unix)]
+fn start_ipc_listener(app: AppHandle) {
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::{UnixListener, UnixStream};
+
+    let path = ipc_socket_path();
+    if path.exists() {
+        // Only remove if stale (no live listener).
+        if UnixStream::connect(&path).is_err() {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    let listener = match UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(err) => {
+            eprintln!("[pural-desktop] IPC socket bind failed ({}): {err}", path.display());
+            return;
+        }
+    };
+
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            if reader.read_line(&mut line).is_ok() {
+                match line.trim() {
+                    "toggle" => toggle_main_window(&app),
+                    "show" => show_main_window(&app),
+                    "hide" => hide_main_window(&app),
+                    "quit" => {
+                        app.state::<BackendState>().stop_backend();
+                        app.exit(0);
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    });
+}
+
+// ---- GNOME native global shortcut (gsettings — works on Wayland & X11!) -----
+
+#[cfg(target_os = "linux")]
+fn is_gnome_desktop() -> bool {
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .or_else(|_| std::env::var("DESKTOP_SESSION"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    desktop.contains("gnome") || desktop.contains("ubuntu")
+}
+
+#[cfg(target_os = "linux")]
+fn to_gnome_accel(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Some(String::new());
+    }
+    let parts: Vec<&str> = trimmed
+        .split('+')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    if parts.is_empty() {
+        return None;
+    }
+
+    let mut accel = String::new();
+    let mut key_sym: Option<String> = None;
+
+    for (idx, part) in parts.iter().enumerate() {
+        let low = part.to_ascii_lowercase();
+        let is_last = idx + 1 == parts.len();
+        if !is_last {
+            match low.as_str() {
+                "control" | "ctrl" | "primary" => accel.push_str("<Primary>"),
+                "shift" => accel.push_str("<Shift>"),
+                "alt" => accel.push_str("<Alt>"),
+                "super" | "meta" | "cmd" | "command" => accel.push_str("<Super>"),
+                _ => return None,
+            }
+        } else {
+            let mapped = match low.as_str() {
+                "space" => "space".to_string(),
+                "enter" | "return" => "Return".to_string(),
+                "tab" => "Tab".to_string(),
+                "escape" | "esc" => "Escape".to_string(),
+                "backspace" => "BackSpace".to_string(),
+                "slash" => "slash".to_string(),
+                "backquote" | "grave" => "grave".to_string(),
+                "minus" => "minus".to_string(),
+                "equal" => "equal".to_string(),
+                s if s.len() == 4 && s.starts_with("key") => s[3..].to_string(),
+                s if s.len() == 6 && s.starts_with("digit") => s[5..].to_string(),
+                s if s.len() == 1 && s.chars().all(|c| c.is_ascii_alphanumeric()) => s.to_string(),
+                s if s.starts_with('f') && s[1..].parse::<u8>().is_ok() => s.to_ascii_uppercase(),
+                _ => part.to_string(),
+            };
+            key_sym = Some(mapped);
+        }
+    }
+
+    key_sym.map(|k| format!("{accel}{k}"))
+}
+
+#[cfg(target_os = "linux")]
+fn parse_gsettings_str_list(raw: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    let mut chars = raw.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\'' || ch == '"' {
+            let quote = ch;
+            let mut val = String::new();
+            for next in chars.by_ref() {
+                if next == quote {
+                    break;
+                }
+                val.push(next);
+            }
+            if !val.is_empty() {
+                items.push(val);
+            }
+        }
+    }
+    items
+}
+
+#[cfg(target_os = "linux")]
+fn format_gsettings_str_list(items: &[String]) -> String {
+    if items.is_empty() {
+        return "@as []".to_string();
+    }
+    let inner: Vec<String> = items.iter().map(|s| format!("'{s}'")).collect();
+    format!("[{}]", inner.join(", "))
+}
+
+#[cfg(target_os = "linux")]
+fn sync_gnome_shortcut(raw_shortcut: &str) -> Result<bool, String> {
+    if !is_gnome_desktop() {
+        return Ok(false);
+    }
+
+    let accel = to_gnome_accel(raw_shortcut)
+        .ok_or_else(|| format!("invalid GNOME shortcut '{raw_shortcut}'"))?;
+
+    let get_out = Command::new("gsettings")
+        .args(["get", GNOME_CUSTOM_SCHEMA, "custom-keybindings"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| format!("gsettings unavailable: {e}"))?;
+    if !get_out.status.success() {
+        return Ok(false);
+    }
+
+    let mut list = parse_gsettings_str_list(&String::from_utf8_lossy(&get_out.stdout));
+    if !list.iter().any(|p| p == GNOME_BINDING_PATH) {
+        list.push(GNOME_BINDING_PATH.to_string());
+        let formatted = format_gsettings_str_list(&list);
+        let status = Command::new("gsettings")
+            .args(["set", GNOME_CUSTOM_SCHEMA, "custom-keybindings", &formatted])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("failed to update GNOME custom-keybindings: {e}"))?;
+        if !status.success() {
+            return Err("gsettings failed to update custom-keybindings".to_string());
+        }
+    }
+
+    let entry_schema = format!("{GNOME_CUSTOM_SCHEMA}.custom-keybinding:{GNOME_BINDING_PATH}");
+    let exe = std::env::current_exe()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| "pural-desktop".to_string());
+    let command_str = if exe.contains(' ') {
+        format!("\"{exe}\" --toggle")
+    } else {
+        format!("{exe} --toggle")
+    };
+
+    for (key, val) in [
+        ("name", "Toggle Pural"),
+        ("command", command_str.as_str()),
+        ("binding", accel.as_str()),
+    ] {
+        let status = Command::new("gsettings")
+            .args(["set", &entry_schema, key, val])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("gsettings set {key} failed: {e}"))?;
+        if !status.success() {
+            return Err(format!("gsettings rejected {key}={val}"));
+        }
+    }
+
+    Ok(!accel.is_empty())
+}
+
+// ---- Process tree cleanup & backend lifecycle -------------------------------
 
 fn terminate_process_tree(child: &mut Child) {
     #[cfg(unix)]
@@ -61,7 +339,6 @@ fn terminate_process_tree(child: &mut Child) {
             .stderr(Stdio::null())
             .status();
 
-        // Give uvicorn/Python a brief window to close timers, reminders, and sockets gracefully.
         for _ in 0..15 {
             if let Ok(Some(_)) = child.try_wait() {
                 return;
@@ -106,6 +383,12 @@ fn update_toggle_shortcut(
     shortcut: String,
 ) -> Result<String, String> {
     apply_toggle_shortcut(&app, &state, &shortcut)
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle, state: tauri::State<'_, BackendState>) {
+    state.stop_backend();
+    app.exit(0);
 }
 
 fn parse_toggle_shortcut_from_yaml(yaml: &str) -> Option<String> {
@@ -159,6 +442,25 @@ fn apply_toggle_shortcut(
     raw: &str,
 ) -> Result<String, String> {
     let trimmed = raw.trim();
+
+    // On GNOME (Wayland & X11), register via GNOME's native custom-keybindings gsettings
+    // so the global hotkey works reliably even when Pural is hidden on Wayland.
+    #[cfg(target_os = "linux")]
+    if is_gnome_desktop() {
+        match sync_gnome_shortcut(trimmed) {
+            Ok(active) => {
+                // Keep hide_on_close active whenever GNOME shortcut or tray is available.
+                if active {
+                    state.set_hide_on_close(true);
+                }
+                return Ok(trimmed.to_string());
+            }
+            Err(err) => {
+                eprintln!("[pural-desktop] GNOME gsettings shortcut fallback: {err}");
+            }
+        }
+    }
+
     let mut guard = state
         .current_shortcut
         .lock()
@@ -278,7 +580,6 @@ fn build_backend_command(app: &AppHandle, port: u16) -> Option<Command> {
     let port_str = port.to_string();
     let base_args = ["--ui", "--host", "127.0.0.1", "--port", port_str.as_str()];
 
-    // 1. Explicit binary override (e.g. PURAL_BACKEND_BIN=/path/to/pural)
     if let Ok(explicit) = std::env::var("PURAL_BACKEND_BIN") {
         let trimmed = explicit.trim();
         if !trimmed.is_empty() {
@@ -294,7 +595,6 @@ fn build_backend_command(app: &AppHandle, port: u16) -> Option<Command> {
         "pural"
     };
 
-    // 2. Sibling or bundled PyInstaller binary next to the desktop executable / resources
     let mut bundle_candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -317,7 +617,6 @@ fn build_backend_command(app: &AppHandle, port: u16) -> Option<Command> {
         }
     }
 
-    // 3. Source checkout: prefer local .venv/bin/assistant (or uv run assistant)
     if let Some(repo_root) = find_repo_root() {
         let venv_bin = if cfg!(target_os = "windows") {
             repo_root.join(".venv").join("Scripts").join("assistant.exe")
@@ -337,7 +636,6 @@ fn build_backend_command(app: &AppHandle, port: u16) -> Option<Command> {
         return Some(cmd);
     }
 
-    // 4. Fallback: `pural` on PATH
     let mut cmd = Command::new(bin_name);
     cmd.args(base_args);
     Some(cmd)
@@ -387,6 +685,20 @@ fn ensure_backend_running(app: &AppHandle) {
     }
 }
 
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn hide_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+}
+
 fn toggle_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let visible = window.is_visible().unwrap_or(false);
@@ -399,10 +711,6 @@ fn toggle_main_window(app: &AppHandle) {
             let _ = window.set_focus();
         }
     }
-}
-
-fn default_toggle_shortcut() -> Shortcut {
-    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space)
 }
 
 fn setup_tray(app: &tauri::App) -> bool {
@@ -461,7 +769,11 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(BackendState::new(port))
-        .invoke_handler(tauri::generate_handler![backend_url, update_toggle_shortcut])
+        .invoke_handler(tauri::generate_handler![
+            backend_url,
+            update_toggle_shortcut,
+            quit_app
+        ])
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -484,25 +796,34 @@ pub fn run() {
         })
         .setup(|app| {
             ensure_backend_running(app.handle());
+            #[cfg(unix)]
+            start_ipc_listener(app.handle().clone());
 
             let tray_available = platform_has_system_tray() && setup_tray(app);
-            let close_to_tray = env_close_to_tray_override().unwrap_or(tray_available);
-            app.state::<BackendState>().set_close_to_tray(close_to_tray);
 
             let configured_shortcut = load_configured_toggle_shortcut();
             let state = app.state::<BackendState>();
-            if let Err(err) = apply_toggle_shortcut(app.handle(), &state, &configured_shortcut) {
-                eprintln!("[pural-desktop] {err}");
-                // Fall back to unified default if user's config string failed to parse
-                if configured_shortcut != DEFAULT_TOGGLE_SHORTCUT {
-                    let fallback = default_toggle_shortcut();
-                    if app.global_shortcut().register(fallback).is_ok() {
-                        if let Ok(mut guard) = state.current_shortcut.lock() {
-                            *guard = Some(fallback);
+            let mut shortcut_active = false;
+            match apply_toggle_shortcut(app.handle(), &state, &configured_shortcut) {
+                Ok(bound) => shortcut_active = !bound.is_empty(),
+                Err(err) => {
+                    eprintln!("[pural-desktop] {err}");
+                    if configured_shortcut != DEFAULT_TOGGLE_SHORTCUT {
+                        if let Ok(bound) =
+                            apply_toggle_shortcut(app.handle(), &state, DEFAULT_TOGGLE_SHORTCUT)
+                        {
+                            shortcut_active = !bound.is_empty();
                         }
                     }
                 }
             }
+
+            // Hide to background on close whenever the user can summon Pural back
+            // (either via a visible system tray OR via an active global shortcut, such as
+            // GNOME's native custom-keybinding + single-instance Activities launcher).
+            let default_hide = tray_available || shortcut_active;
+            let hide_on_close = env_close_to_tray_override().unwrap_or(default_hide);
+            state.set_hide_on_close(hide_on_close);
 
             Ok(())
         })
@@ -532,7 +853,42 @@ mod tests {
 
     #[test]
     fn default_shortcut_parses_uniformly() {
+        use tauri_plugin_global_shortcut::{Code, Modifiers};
         let parsed: Shortcut = DEFAULT_TOGGLE_SHORTCUT.parse().expect("valid default shortcut");
-        assert_eq!(parsed, default_toggle_shortcut());
+        assert_eq!(
+            parsed,
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space)
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn converts_shortcuts_to_gnome_accelerators() {
+        assert_eq!(
+            to_gnome_accel("Control+Shift+Space").as_deref(),
+            Some("<Primary><Shift>space")
+        );
+        assert_eq!(
+            to_gnome_accel("Control+Alt+P").as_deref(),
+            Some("<Primary><Alt>p")
+        );
+        assert_eq!(
+            to_gnome_accel("Super+Shift+F5").as_deref(),
+            Some("<Super><Shift>F5")
+        );
+        assert_eq!(to_gnome_accel("").as_deref(), Some(""));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn parses_and_formats_gsettings_lists_without_clobbering() {
+        let raw = "['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']";
+        let mut list = parse_gsettings_str_list(raw);
+        assert_eq!(list.len(), 1);
+        list.push(GNOME_BINDING_PATH.to_string());
+        let formatted = format_gsettings_str_list(&list);
+        assert!(formatted.contains("custom0/"));
+        assert!(formatted.contains("pural-toggle/"));
+        assert_eq!(parse_gsettings_str_list("@as []"), Vec::<String>::new());
     }
 }

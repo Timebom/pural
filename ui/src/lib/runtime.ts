@@ -80,3 +80,14 @@ export async function updateDesktopToggleShortcut(shortcut: string): Promise<str
 		return e instanceof Error ? e.message : String(e);
 	}
 }
+
+export async function quitDesktopApp(): Promise<void> {
+	if (!isTauriApp() || typeof window.__TAURI_INTERNALS__?.invoke !== 'function') {
+		return;
+	}
+	try {
+		await window.__TAURI_INTERNALS__.invoke('quit_app');
+	} catch {
+		// ignore if app is already closing
+	}
+}
