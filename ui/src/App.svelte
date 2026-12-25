@@ -7,6 +7,7 @@
 	import SystemStatusCard from './components/SystemStatusCard.svelte';
 	import TimerCard from './components/TimerCard.svelte';
 	import WeatherCard from './components/WeatherCard.svelte';
+	import WelcomeWizard from './components/WelcomeWizard.svelte';
 	import { isTauriApp, quitDesktopApp } from './lib/runtime';
 	import { assistantStore } from './lib/store.svelte';
 	import type { AssistantState } from './lib/types';
@@ -14,9 +15,13 @@
 	let input = $state('');
 	let optionsOpen = $state(false);
 	let optionsTab = $state<DrawerTab>('general');
+	let manualWelcomeOpen = $state(false);
 	let logContainer = $state<HTMLElement | null>(null);
 	let commandBar = $state<{ focus: () => void } | null>(null);
 
+	const showWelcome = $derived(
+		manualWelcomeOpen || (assistantStore.snapshotReceived && !assistantStore.onboardingCompleted),
+	);
 	const hasMessages = $derived(assistantStore.history.length > 0);
 	const isActive = $derived(assistantStore.state !== 'idle');
 
@@ -99,10 +104,22 @@
 		optionsTab = target;
 		optionsOpen = true;
 	}
+
+	function handleWelcomeComplete(initialCommand?: string): void {
+		manualWelcomeOpen = false;
+		optionsOpen = false;
+		if (initialCommand) {
+			void handleSend(initialCommand);
+		}
+	}
 </script>
 
 <div class="mx-auto flex h-screen max-w-3xl flex-col px-4 py-5 sm:px-6">
-	{#if !hasMessages && !optionsOpen}
+	{#if showWelcome}
+		<div class="flex min-h-0 flex-1 flex-col justify-center py-2">
+			<WelcomeWizard onComplete={handleWelcomeComplete} />
+		</div>
+	{:else if !hasMessages && !optionsOpen}
 		<!-- INITIAL PAGE (matches Sketch 2: clean centered title + unified command bar) -->
 		<main class="my-auto flex flex-col items-center gap-7 pb-12">
 			<div class="flex flex-col items-center gap-2 text-center">
@@ -196,7 +213,13 @@
 		<!-- OPTIONS / SETTINGS PAGE (matches Sketch 3: panel fused directly above bottom command bar) -->
 		<div class="flex min-h-0 flex-1 flex-col justify-end pt-2">
 			<div class="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col justify-end">
-				<OptionsDrawer bind:activeTab={optionsTab} />
+				<OptionsDrawer
+					bind:activeTab={optionsTab}
+					onReplayWelcome={() => {
+						optionsOpen = false;
+						manualWelcomeOpen = true;
+					}}
+				/>
 				<CommandBar
 					bind:this={commandBar}
 					bind:value={input}

@@ -170,6 +170,7 @@ def resolve_model_asset(raw: str | Path, models_dir: Path | None = None) -> Path
 
 
 class Settings(_Section):
+    onboarding_completed: bool = False
     models_dir: Path = Field(default_factory=default_models_dir)
     audio: AudioSettings = Field(default_factory=AudioSettings)
     vad: VADSettings = Field(default_factory=VADSettings)

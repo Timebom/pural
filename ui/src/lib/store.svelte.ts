@@ -31,6 +31,8 @@ export class AssistantStore {
 	wakeAvailable = $state<boolean>(false);
 	wakeEnabled = $state<boolean>(false);
 	wakePhrase = $state<string>('hey jarvis');
+	onboardingCompleted = $state<boolean>(true);
+	snapshotReceived = $state<boolean>(false);
 	awaitingAnswer = $state<boolean>(false);
 	history = $state<HistoryItem[]>([]);
 	lastError = $state<string | null>(null);
@@ -213,6 +215,8 @@ export class AssistantStore {
 				this.wakeAvailable = frame.wake_available;
 				this.wakeEnabled = frame.wake_enabled;
 				this.wakePhrase = frame.wake_phrase;
+				this.onboardingCompleted = frame.onboarding_completed ?? true;
+				this.snapshotReceived = true;
 				this.history = frame.history;
 				this.awaitingAnswer = Boolean(frame.history.at(-1)?.awaiting_answer);
 				break;
@@ -263,6 +267,9 @@ export class AssistantStore {
 				}
 				if (typeof frame.wake_phrase === 'string') {
 					this.wakePhrase = frame.wake_phrase;
+				}
+				if (typeof frame.onboarding_completed === 'boolean') {
+					this.onboardingCompleted = frame.onboarding_completed;
 				}
 				break;
 			case 'error':

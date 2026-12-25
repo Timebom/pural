@@ -100,6 +100,12 @@ export function postPickDirectory(initialDir?: string): Promise<DirectoryPickRes
 	});
 }
 
+export function postPreviewTts(
+	engine: 'piper' | 'phonon' | 'supertonic' | 'kokoro',
+): Promise<{ played: boolean; engine: string; duration: number }> {
+	return request(`/api/tts/preview/${engine}`, { method: 'POST' });
+}
+
 export function postChat(
 	text: string,
 	speak = true,

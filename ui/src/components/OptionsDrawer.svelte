@@ -9,9 +9,10 @@
 
 	interface Props {
 		activeTab: DrawerTab;
+		onReplayWelcome?: () => void;
 	}
 
-	let { activeTab = $bindable<DrawerTab>('general') }: Props = $props();
+	let { activeTab = $bindable<DrawerTab>('general'), onReplayWelcome }: Props = $props();
 	const inDesktopApp = isTauriApp();
 
 	let missingActiveModels = $state(0);
@@ -79,6 +80,7 @@
 			section={settingsSection}
 			bind:missingActiveModels
 			onSelectSection={(next) => (activeTab = next)}
+			{onReplayWelcome}
 		/>
 	</div>
 

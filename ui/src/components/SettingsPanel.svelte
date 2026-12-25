@@ -31,12 +31,14 @@
 		section: SettingsSection;
 		missingActiveModels?: number;
 		onSelectSection?: (next: SettingsSection) => void;
+		onReplayWelcome?: () => void;
 	}
 
 	let {
 		section,
 		missingActiveModels = $bindable<number>(0),
 		onSelectSection,
+		onReplayWelcome,
 	}: Props = $props();
 
 	const DEFAULT_TOGGLE_SHORTCUT = 'Control+Shift+Space';
@@ -363,6 +365,7 @@
 				<GeneralTab
 					{configPath}
 					onOpenModels={() => onSelectSection?.('models')}
+					{onReplayWelcome}
 				/>
 			{:else if section === 'ai'}
 				<AiIntentTab

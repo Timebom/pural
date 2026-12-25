@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import wave
 from collections import deque
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -174,6 +175,42 @@ def _pick_directory_native(initial_dir: str | None = None) -> dict[str, Any]:
         return {"path": None, "cancelled": False, "supported": False, "error": str(e)}
 
     return {"path": None, "cancelled": False, "supported": False, "error": f"Unsupported OS: {system}"}
+
+
+_TTS_PREVIEW_ENGINES = ("piper", "phonon", "supertonic", "kokoro")
+
+
+def resolve_tts_sample_path(engine: str) -> Path | None:
+    """Locate the bundled offline voice preview WAV for a TTS engine."""
+    key = engine.strip().lower()
+    if key not in _TTS_PREVIEW_ENGINES:
+        return None
+    filename = f"{key}.wav"
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "assistant" / "data" / "tts_samples" / filename)
+    candidates.append(Path(__file__).resolve().parent / "data" / "tts_samples" / filename)
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def _load_wav_mono_float32(path: Path) -> tuple[Any, int]:
+    import numpy as np
+
+    with wave.open(str(path), "rb") as wf:
+        channels = wf.getnchannels()
+        width = wf.getsampwidth()
+        rate = wf.getframerate()
+        raw = wf.readframes(wf.getnframes())
+    if width == 2:
+        data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif width == 4:
+        data = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        raise ValueError(f"Unsupported WAV sample width: {width}")
+    if channels > 1:
+        data = data.reshape(-1, channels).mean(axis=1)
+    return data.astype(np.float32, copy=False), rate
 
 
 def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
@@ -431,6 +468,7 @@ class _ServerState:
             "wake_available": self.wake_runner is not None,
             "wake_enabled": self.wake_enabled,
             "wake_phrase": self.wake_phrase,
+            "onboarding_completed": self.cfg.onboarding_completed,
             "history": items,
         }
 
@@ -555,6 +593,7 @@ class _ServerState:
                 "llm_problem": new_ctrl.llm_problem,
                 "wake_enabled": self.wake_enabled,
                 "wake_phrase": self.wake_phrase,
+                "onboarding_completed": new_cfg.onboarding_completed,
             })
             return new_ctrl
 
@@ -659,6 +698,7 @@ def create_app(
             "wake_available": state.wake_runner is not None,
             "wake_enabled": state.wake_enabled,
             "wake_phrase": state.wake_phrase,
+            "onboarding_completed": state.cfg.onboarding_completed,
         }
 
     @app.get("/api/status")
@@ -836,6 +876,30 @@ def create_app(
     async def pick_directory(req: DirectoryPickRequest | None = None) -> dict[str, Any]:
         initial = req.initial_dir if req is not None else str(state.cfg.models_dir)
         return await asyncio.to_thread(_pick_directory_native, initial)
+
+    @app.post("/api/tts/preview/{engine}")
+    async def preview_tts_voice(engine: str) -> dict[str, Any]:
+        key = engine.strip().lower()
+        if key not in _TTS_PREVIEW_ENGINES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unknown TTS engine {engine!r}; choose from {', '.join(_TTS_PREVIEW_ENGINES)}",
+            )
+        sample_path = resolve_tts_sample_path(key)
+        if sample_path is None:
+            raise HTTPException(status_code=404, detail=f"Preview sample missing for {key!r}")
+
+        def _play_sample() -> float:
+            samples, rate = _load_wav_mono_float32(sample_path)
+            if not state.controller.play_audio_clip(samples, rate):
+                raise RuntimeError("Audio playback device unavailable.")
+            return round(len(samples) / float(rate), 2) if rate > 0 else 0.0
+
+        try:
+            duration = await asyncio.to_thread(_play_sample)
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=f"Could not play {key} preview: {e}") from e
+        return {"played": True, "engine": key, "duration": duration}
 
     @app.get("/api/llm/models")
     async def llm_models(

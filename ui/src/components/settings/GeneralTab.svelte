@@ -4,9 +4,10 @@
 	interface Props {
 		configPath: string;
 		onOpenModels: () => void;
+		onReplayWelcome?: () => void;
 	}
 
-	let { configPath, onOpenModels }: Props = $props();
+	let { configPath, onOpenModels, onReplayWelcome }: Props = $props();
 </script>
 
 <div class="space-y-5">
@@ -114,6 +115,26 @@
 			</div>
 		</div>
 	</div>
+
+	{#if onReplayWelcome}
+		<div class="border-retro-border bg-secondary/40 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-3.5">
+			<div class="min-w-0 flex-1">
+				<span class="block text-xs font-bold uppercase text-text-main">
+					First-Run Welcome Guide
+				</span>
+				<span class="text-xs text-text-muted">
+					Reopen the 5-step setup wizard, voice tester, and tool guide anytime
+				</span>
+			</div>
+			<button
+				type="button"
+				class="retro-btn-sm bg-retro-purple/40 shrink-0 px-3 py-1.5 text-xs"
+				onclick={onReplayWelcome}
+			>
+				REPLAY GUIDE
+			</button>
+		</div>
+	{/if}
 
 	{#if configPath}
 		<div class="border-retro-border/60 bg-secondary/25 rounded-lg border px-3 py-2.5 text-xs">

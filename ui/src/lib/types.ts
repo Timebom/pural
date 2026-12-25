@@ -121,6 +121,7 @@ export interface SnapshotFrame {
 	wake_available: boolean;
 	wake_enabled: boolean;
 	wake_phrase: string;
+	onboarding_completed?: boolean;
 	history: HistoryItem[];
 }
 
@@ -158,6 +159,7 @@ export interface ConfigUpdatedFrame {
 	llm_problem: string | null;
 	wake_enabled?: boolean;
 	wake_phrase?: string;
+	onboarding_completed?: boolean;
 }
 
 export interface PongFrame {
@@ -208,6 +210,7 @@ export interface ModelsResponse {
 }
 
 export interface AssistantSettings {
+	onboarding_completed: boolean;
 	models_dir: string;
 	audio: {
 		input_device: number | null;
