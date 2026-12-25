@@ -540,3 +540,92 @@ def test_pronounce_endpoint_plays_audio_clip_and_falls_back_to_tts_when_muted(tm
         res2 = client.post("/api/audio/pronounce", json={"word": "love", "audio": ""})
         assert res2.status_code == 200 and res2.json() == {"played": True, "source": "tts"}
         assert played_clips == [32, 8]
+
+
+def test_music_action_timer_cancel_and_status_cards(tmp_path):
+    from assistant.tools.music import MusicControl, TrackInfo
+    from assistant.tools.system_status import SystemStatus
+
+    class _FakeMusic:
+        def __init__(self) -> None:
+            self.playing = True
+            self.index = 0
+            self.tracks = [("Get Lucky", "Daft Punk"), ("Instant Crush", "Daft Punk")]
+
+        def play(self) -> None:
+            self.playing = True
+
+        def pause(self) -> None:
+            self.playing = False
+
+        def next_track(self) -> None:
+            self.index = (self.index + 1) % len(self.tracks)
+
+        def previous_track(self) -> None:
+            self.index = (self.index - 1) % len(self.tracks)
+
+        def now_playing(self):
+            title, artist = self.tracks[self.index]
+            return TrackInfo(title, artist, "Playing" if self.playing else "Paused")
+
+    cfg = Settings(
+        llm=LLMSettings(enabled=False),
+        tools=ToolsSettings(reminders=RemindersSettings(path=tmp_path / "reminders.json")),
+    )
+    fake_music = _FakeMusic()
+
+    def controller_factory(settings: Settings) -> AssistantController:
+        def runtime_factory(notify, s):
+            d = Dispatcher()
+            timers = TimerManager(on_fire=notify)
+            reminders = ReminderService(s.tools.reminders.path, on_fire=notify)
+            music = MusicControl(fake_music)
+            status_tool = SystemStatus(stats=lambda: {
+                "battery_percent": 82.0, "plugged_in": True,
+                "cpu_percent": 27.4, "memory_percent": 54.0, "memory_free_gb": 7.2,
+                "disk_percent": 41.0, "disk_free_gb": 180.0,
+            })
+            d.register("set_timer", timers.set_timer)
+            d.register("list_timers", timers.list_timers)
+            d.register("cancel_timer", timers.cancel_timer)
+            d.register("play_music", music.play_music)
+            d.register("pause_music", music.pause_music)
+            d.register("next_track", music.next_track)
+            d.register("previous_track", music.previous_track)
+            d.register("now_playing", music.now_playing)
+            d.register("system_status", status_tool.system_status)
+            return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders)
+
+        return AssistantController(settings, speaker=None, runtime_factory=runtime_factory)
+
+    app = create_app(
+        cfg,
+        config_path=tmp_path / "config.yaml",
+        controller_factory=controller_factory,
+        enable_default_voice=False,
+    )
+    with TestClient(app) as client:
+        # 1. Music card + inline pause/next actions
+        np_res = client.post("/api/chat", json={"text": "what's playing", "speak": False}).json()
+        assert np_res["card"] == {
+            "kind": "music", "title": "Get Lucky", "artist": "Daft Punk", "status": "playing",
+        }
+        paused = client.post("/api/music/action", json={"action": "pause"}).json()
+        assert paused["ok"] and paused["card"]["status"] == "paused"
+        skipped = client.post("/api/music/action", json={"action": "next"}).json()
+        assert skipped["ok"] and skipped["card"]["title"] == "Instant Crush"
+
+        # 2. System status card
+        st_res = client.post("/api/chat", json={"text": "how's my battery", "speak": False}).json()
+        assert st_res["card"]["kind"] == "system_status"
+        assert st_res["card"]["focus"] == "battery"
+        assert st_res["card"]["battery_percent"] == 82
+
+        # 3. Live timer card + inline cancel endpoint
+        tm_res = client.post("/api/chat", json={"text": "set a timer for 5 minutes", "speak": False}).json()
+        assert tm_res["card"]["kind"] == "timer"
+        assert tm_res["card"]["timers"][0]["total_seconds"] == 300
+        assert tm_res["card"]["timers"][0]["ends_at"] > 0
+
+        cancelled = client.post("/api/timer/cancel", json={"which": "5 minutes"}).json()
+        assert cancelled["ok"] and "Cancelled" in cancelled["message"]

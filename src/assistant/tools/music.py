@@ -434,4 +434,15 @@ class MusicControl:
             message = f"{prefix} {info.title} by {info.artist}."
         else:
             message = f"{prefix} {info.title}."
-        return ToolResult(True, message, {"title": info.title, "artist": info.artist, "status": info.status})
+        status_norm = "paused" if info.status.lower() == "paused" else "playing"
+        card = {
+            "kind": "music",
+            "title": info.title,
+            "artist": info.artist,
+            "status": status_norm,
+        }
+        return ToolResult(
+            True,
+            message,
+            {"title": info.title, "artist": info.artist, "status": info.status, "card": card},
+        )

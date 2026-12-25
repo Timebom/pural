@@ -28,6 +28,7 @@ class _ActiveTimer:
     label: str
     total_seconds: int
     ends_at: float
+    ends_at_epoch: float
 
 
 class TimerManager:
@@ -53,16 +54,30 @@ class TimerManager:
         label = format_duration(seconds)
         timer = threading.Timer(seconds, self._fire, args=(label,))
         timer.daemon = True
+        ends_at_epoch = time.time() + seconds
         entry = _ActiveTimer(
             timer=timer,
             label=label,
             total_seconds=seconds,
             ends_at=time.monotonic() + seconds,
+            ends_at_epoch=ends_at_epoch,
         )
         with self._lock:
             self._timers[timer] = entry
         timer.start()
-        return ToolResult(True, f"Timer set for {label}.", {"seconds": seconds})
+        card = {
+            "kind": "timer",
+            "mode": "single",
+            "timers": [
+                {
+                    "label": label,
+                    "total_seconds": seconds,
+                    "remaining_seconds": seconds,
+                    "ends_at": ends_at_epoch,
+                }
+            ],
+        }
+        return ToolResult(True, f"Timer set for {label}.", {"seconds": seconds, "card": card})
 
     def list_timers(self, slots: dict[str, str]) -> ToolResult:
         now = time.monotonic()
@@ -76,15 +91,25 @@ class TimerManager:
             for entry in active
         ]
         data = [
-            {"label": e.label, "total_seconds": e.total_seconds, "remaining_seconds": rem}
+            {
+                "label": e.label,
+                "total_seconds": e.total_seconds,
+                "remaining_seconds": rem,
+                "ends_at": e.ends_at_epoch,
+            }
             for e, rem in items
         ]
+        card = {
+            "kind": "timer",
+            "mode": "list",
+            "timers": data,
+        }
         if len(items) == 1:
             e, rem = items[0]
             return ToolResult(
                 True,
                 f"You have {format_duration(rem)} left on your {e.label} timer.",
-                {"timers": data},
+                {"timers": data, "card": card},
             )
         spoken = ", and ".join(
             f"{format_duration(rem)} left on your {e.label} timer" for e, rem in items[:5]
@@ -92,7 +117,7 @@ class TimerManager:
         return ToolResult(
             True,
             f"You have {len(items)} active timers: {spoken}.",
-            {"timers": data},
+            {"timers": data, "card": card},
         )
 
     def cancel_timer(self, slots: dict[str, str]) -> ToolResult:

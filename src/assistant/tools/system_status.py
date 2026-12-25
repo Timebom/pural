@@ -75,9 +75,20 @@ class SystemStatus:
         except (OSError, RuntimeError, AttributeError) as e:
             log.warning("could not read system status: %s", e)
             return ToolResult(False, "I couldn't read the system status.")
+        card = {
+            "kind": "system_status",
+            "focus": what,
+            "cpu_percent": round(s["cpu_percent"]),
+            "memory_percent": round(s["memory_percent"]),
+            "memory_free_gb": round(s["memory_free_gb"], 1),
+            "disk_percent": round(s["disk_percent"]),
+            "disk_free_gb": round(s["disk_free_gb"], 1),
+            "battery_percent": round(s["battery_percent"]) if s["battery_percent"] is not None else None,
+            "plugged_in": s["plugged_in"],
+        }
         if what:
-            return ToolResult(True, _SENTENCES[what](s), {"stats": s})
+            return ToolResult(True, _SENTENCES[what](s), {"stats": s, "card": card})
         parts = [_cpu(s), _memory(s), _disk(s)]
         if s["battery_percent"] is not None:
             parts.insert(0, _battery(s))             # desktops: don't announce "no battery"
-        return ToolResult(True, " ".join(parts), {"stats": s})
+        return ToolResult(True, " ".join(parts), {"stats": s, "card": card})

@@ -39,7 +39,8 @@ def test_format_duration(seconds, spoken):
 
 def test_timer_confirms(timers):
     result = timers.set_timer({"duration": "5 minutes"})
-    assert result.ok and result.message == "Timer set for 5 minutes." and result.data == {"seconds": 300}
+    assert result.ok and result.message == "Timer set for 5 minutes."
+    assert result.data["seconds"] == 300 and result.data["card"]["kind"] == "timer"
     assert timers.set_timer({"duration": "two and a half hours"}).message == "Timer set for 2 hours 30 minutes."
 
 

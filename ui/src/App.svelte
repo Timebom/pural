@@ -2,7 +2,10 @@
 	import { onDestroy, onMount } from 'svelte';
 	import CommandBar from './components/CommandBar.svelte';
 	import DictionaryCard from './components/DictionaryCard.svelte';
+	import MusicCard from './components/MusicCard.svelte';
 	import OptionsDrawer from './components/OptionsDrawer.svelte';
+	import SystemStatusCard from './components/SystemStatusCard.svelte';
+	import TimerCard from './components/TimerCard.svelte';
 	import WeatherCard from './components/WeatherCard.svelte';
 	import { isTauriApp, quitDesktopApp } from './lib/runtime';
 	import { assistantStore } from './lib/store.svelte';
@@ -296,6 +299,18 @@
 				{:else if item.card?.kind === 'dictionary'}
 					<div class="flex justify-start">
 						<DictionaryCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'music'}
+					<div class="flex justify-start">
+						<MusicCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'system_status'}
+					<div class="flex justify-start">
+						<SystemStatusCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'timer'}
+					<div class="flex justify-start">
+						<TimerCard card={item.card} spokenText={item.text} />
 					</div>
 				{:else}
 					<div class="flex justify-start">

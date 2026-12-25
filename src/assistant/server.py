@@ -54,6 +54,14 @@ class PronounceRequest(BaseModel):
     audio: str = ""
 
 
+class MusicActionRequest(BaseModel):
+    action: str
+
+
+class TimerCancelRequest(BaseModel):
+    which: str = ""
+
+
 def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
     payload: dict[str, Any] = {"type": event.kind, "timestamp": event.timestamp}
     if event.kind == "state":
@@ -700,6 +708,52 @@ def create_app(
             return {"enabled": enabled, "phrase": state.wake_phrase}
         except RuntimeError as e:
             raise HTTPException(status_code=503, detail=str(e)) from e
+
+    @app.post("/api/music/action")
+    async def music_action(req: MusicActionRequest) -> dict[str, Any]:
+        from assistant.interfaces import Intent
+
+        intent_map = {
+            "play": "play_music",
+            "pause": "pause_music",
+            "next": "next_track",
+            "previous": "previous_track",
+            "refresh": "now_playing",
+        }
+        intent_name = intent_map.get(req.action.strip().lower())
+        if intent_name is None:
+            raise HTTPException(status_code=422, detail=f"unsupported music action: {req.action!r}")
+
+        def _exec() -> dict[str, Any]:
+            d = state.controller.runtime.dispatcher
+            res = d.run(Intent(intent_name, {}))
+            if not res.ok:
+                return {"ok": False, "message": res.message, "card": None}
+            if intent_name == "now_playing":
+                card = res.data.get("card") if isinstance(res.data, dict) else None
+                return {"ok": True, "message": res.message, "card": card}
+            if intent_name in ("next_track", "previous_track"):
+                import time as _time
+                _time.sleep(0.15)
+            now_res = d.run(Intent("now_playing", {}))
+            card = now_res.data.get("card") if isinstance(now_res.data, dict) else None
+            if card is not None and intent_name in ("play_music", "pause_music"):
+                card = {**card, "status": "paused" if intent_name == "pause_music" else "playing"}
+            return {"ok": True, "message": res.message, "card": card}
+
+        return await asyncio.to_thread(_exec)
+
+    @app.post("/api/timer/cancel")
+    async def timer_cancel(req: TimerCancelRequest) -> dict[str, Any]:
+        from assistant.interfaces import Intent
+
+        def _exec() -> dict[str, Any]:
+            d = state.controller.runtime.dispatcher
+            slots = {"which": req.which.strip()} if req.which.strip() else {}
+            res = d.run(Intent("cancel_timer", slots))
+            return {"ok": res.ok, "message": res.message}
+
+        return await asyncio.to_thread(_exec)
 
     @app.post("/api/voice/listen")
     async def voice_listen(speak: bool = True) -> dict[str, Any]:

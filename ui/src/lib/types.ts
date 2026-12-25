@@ -63,7 +63,44 @@ export interface DictionaryCardData {
 	meanings: DictionaryMeaning[];
 }
 
-export type RichCard = WeatherCardData | DictionaryCardData;
+export interface MusicCardData {
+	kind: 'music';
+	title: string;
+	artist: string;
+	status: 'playing' | 'paused';
+}
+
+export interface SystemStatusCardData {
+	kind: 'system_status';
+	focus: 'battery' | 'cpu' | 'memory' | 'disk' | null;
+	cpu_percent: number;
+	memory_percent: number;
+	memory_free_gb: number;
+	disk_percent: number;
+	disk_free_gb: number;
+	battery_percent: number | null;
+	plugged_in: boolean | null;
+}
+
+export interface TimerCardEntry {
+	label: string;
+	total_seconds: number;
+	remaining_seconds: number;
+	ends_at: number;
+}
+
+export interface TimerCardData {
+	kind: 'timer';
+	mode: 'single' | 'list';
+	timers: TimerCardEntry[];
+}
+
+export type RichCard =
+	| WeatherCardData
+	| DictionaryCardData
+	| MusicCardData
+	| SystemStatusCardData
+	| TimerCardData;
 
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';

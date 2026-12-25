@@ -5,6 +5,7 @@ import type {
 	ConfigResponse,
 	LLMBackendKind,
 	ModelsResponse,
+	MusicCardData,
 	RichCard,
 	StatusResponse,
 } from './types';
@@ -99,6 +100,22 @@ export function postPronounce(
 	return request('/api/audio/pronounce', {
 		method: 'POST',
 		body: JSON.stringify({ word, audio }),
+	});
+}
+
+export function postMusicAction(
+	action: 'play' | 'pause' | 'next' | 'previous' | 'refresh',
+): Promise<{ ok: boolean; message: string; card: MusicCardData | null }> {
+	return request('/api/music/action', {
+		method: 'POST',
+		body: JSON.stringify({ action }),
+	});
+}
+
+export function postCancelTimer(which = ''): Promise<{ ok: boolean; message: string }> {
+	return request('/api/timer/cancel', {
+		method: 'POST',
+		body: JSON.stringify({ which }),
 	});
 }
 
