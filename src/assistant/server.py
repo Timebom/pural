@@ -49,6 +49,11 @@ class WakeRequest(BaseModel):
     enabled: bool
 
 
+class PronounceRequest(BaseModel):
+    word: str
+    audio: str = ""
+
+
 def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
     payload: dict[str, Any] = {"type": event.kind, "timestamp": event.timestamp}
     if event.kind == "state":
@@ -635,6 +640,31 @@ def create_app(
             return {"devices": devices, "error": None}
         except Exception as e:
             return {"devices": [], "error": str(e)}
+
+    @app.post("/api/audio/pronounce")
+    async def pronounce_audio(req: PronounceRequest) -> dict[str, Any]:
+        word = req.word.strip()
+        audio_url = req.audio.strip()
+        if not word and not audio_url:
+            raise HTTPException(status_code=422, detail="word or audio URL is required")
+
+        def _play_pronunciation() -> str | None:
+            if audio_url and state.cfg.tools.online:
+                from assistant.tools.dictionary import fetch_pronunciation_audio
+
+                decoded = fetch_pronunciation_audio(audio_url)
+                if decoded is not None:
+                    samples, rate = decoded
+                    if state.controller.play_audio_clip(samples, rate):
+                        return "audio"
+            if word and state.controller.pronounce_word(word):
+                return "tts"
+            return None
+
+        source = await asyncio.to_thread(_play_pronunciation)
+        if source is None:
+            raise HTTPException(status_code=503, detail="Could not play pronunciation audio.")
+        return {"played": True, "source": source}
 
     @app.post("/api/chat")
     async def chat(req: ChatRequest) -> dict[str, Any]:

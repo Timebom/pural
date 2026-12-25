@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { postPronounce, postStop } from '../lib/api';
 	import type { DictionaryCardData } from '../lib/types';
 
 	interface Props {
@@ -10,49 +10,33 @@
 	let { card, spokenText = '' }: Props = $props();
 
 	let playing = $state(false);
-	let audioEl: HTMLAudioElement | null = null;
 
-	function stopAudio(): void {
-		if (audioEl) {
-			audioEl.pause();
-			audioEl.currentTime = 0;
-		}
-		playing = false;
-	}
-
-	function togglePronunciation(): void {
-		if (!card.audio) return;
+	async function togglePronunciation(): Promise<void> {
 		if (playing) {
-			stopAudio();
+			playing = false;
+			try {
+				await postStop();
+			} catch {
+				// ignore transient stop errors
+			}
 			return;
 		}
-		if (!audioEl || audioEl.src !== card.audio) {
-			audioEl = new Audio(card.audio);
-			audioEl.addEventListener('ended', () => {
-				playing = false;
-			});
-			audioEl.addEventListener('error', () => {
-				playing = false;
-			});
-		}
-		audioEl.currentTime = 0;
 		playing = true;
-		void audioEl.play().catch(() => {
+		try {
+			await postPronounce(card.word, card.audio);
+		} catch {
+			// ignore playback error; button resets cleanly
+		} finally {
 			playing = false;
-		});
+		}
 	}
-
-	onDestroy(() => {
-		stopAudio();
-		audioEl = null;
-	});
 </script>
 
 <article
 	aria-label={spokenText || `Definition of ${card.word}`}
 	class="dict-card border-retro-border bg-card relative w-full max-w-[540px] overflow-hidden rounded-2xl border-2 px-5 py-4 shadow-[4px_4px_0_var(--shadow-color)]"
 >
-	<!-- Header: Word + Phonetic (left) and Audio Pronunciation Button (right) -->
+	<!-- Header: Word + Phonetic (left) and Pronunciation Button (right) -->
 	<div class="flex items-start justify-between gap-3">
 		<div class="min-w-0">
 			<h2 class="dict-word text-retro-purple break-words text-2xl font-bold uppercase tracking-wider sm:text-3xl">
@@ -63,27 +47,25 @@
 			{/if}
 		</div>
 
-		{#if card.audio}
-			<button
-				type="button"
-				onclick={togglePronunciation}
-				aria-label={playing ? `Stop pronunciation of ${card.word}` : `Play pronunciation of ${card.word}`}
-				title={playing ? 'Stop pronunciation' : 'Play pronunciation'}
-				class={`retro-btn-sm flex h-10 w-10 shrink-0 items-center justify-center p-0 ${
-					playing ? 'bg-retro-purple/45' : ''
-				}`}
-			>
-				{#if playing}
-					<svg class="text-retro-purple h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-						<rect x="3" y="3" width="10" height="10" rx="1.5" />
-					</svg>
-				{:else}
-					<svg class="text-retro-purple h-4 w-4 translate-x-0.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-						<path d="M4 2.5L13 8L4 13.5V2.5Z" />
-					</svg>
-				{/if}
-			</button>
-		{/if}
+		<button
+			type="button"
+			onclick={togglePronunciation}
+			aria-label={playing ? `Stop pronunciation of ${card.word}` : `Play pronunciation of ${card.word}`}
+			title={playing ? 'Stop pronunciation' : 'Play pronunciation'}
+			class={`retro-btn-sm flex h-10 w-10 shrink-0 items-center justify-center p-0 ${
+				playing ? 'bg-retro-purple/45 animate-pulse' : ''
+			}`}
+		>
+			{#if playing}
+				<svg class="text-retro-purple h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+					<rect x="3" y="3" width="10" height="10" rx="1.5" />
+				</svg>
+			{:else}
+				<svg class="text-retro-purple h-4 w-4 translate-x-0.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+					<path d="M4 2.5L13 8L4 13.5V2.5Z" />
+				</svg>
+			{/if}
+		</button>
 	</div>
 
 	<hr class="border-retro-border my-3.5 border-t-2 border-dashed" />

@@ -58,12 +58,12 @@ class Speaker:
         self._stop_event.set()
         return was_speaking
 
-    def say(self, text: str) -> bool:
+    def say(self, text: str, *, force: bool = False) -> bool:
         """Synthesize and play text. Returns True if finished speaking, False if skipped/stopped/failed."""
-        if not text or not text.strip() or self._muted:
+        if not text or not text.strip() or (self._muted and not force):
             return False
         with self._lock:  # a timer can't talk over a reply
-            if self._muted:
+            if self._muted and not force:
                 return False
             self._stop_event.clear()
             self._speaking = True
@@ -78,6 +78,25 @@ class Speaker:
                 return not self._stop_event.is_set()
             except Exception:
                 log.exception("TTS playback failed for %r", text[:80])
+                return False
+            finally:
+                self._speaking = False
+
+    def play_clip(self, samples: Any, rate: int) -> bool:
+        """Play a pre-decoded float32 audio clip under the speaker lock (ignores mute)."""
+        if len(samples) == 0 or rate <= 0:
+            return False
+        with self._lock:
+            self._stop_event.clear()
+            self._speaking = True
+            try:
+                if self._supports_stop:
+                    result = self._player(samples, rate, stop_event=self._stop_event)
+                    return True if result is None else bool(result)
+                self._player(samples, rate)
+                return not self._stop_event.is_set()
+            except Exception:
+                log.exception("Audio clip playback failed")
                 return False
             finally:
                 self._speaking = False

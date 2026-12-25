@@ -261,6 +261,23 @@ class AssistantController:
             return False
         return self._speaker.stop()
 
+    def play_audio_clip(self, samples, rate: int) -> bool:
+        """Play a pre-decoded float32 audio clip (e.g. dictionary pronunciation)."""
+        if self._speaker is not None:
+            return self._speaker.play_clip(samples, rate)
+        from assistant.audio import play
+        try:
+            return bool(play(samples, rate))
+        except Exception:
+            log.exception("audio clip playback failed")
+            return False
+
+    def pronounce_word(self, word: str) -> bool:
+        """Pronounce a single word via local TTS (ignores mute since user explicitly clicked play)."""
+        if self._speaker is None or not word.strip():
+            return False
+        return self._speaker.say(word.strip(), force=True)
+
     def cancel(self) -> None:
         self.stop_speaking()
         self._conversation.cancel()

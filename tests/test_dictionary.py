@@ -1,7 +1,18 @@
+import io
+import wave
+
 import httpx
+import numpy as np
 import pytest
 
-from assistant.tools.dictionary import DictionaryTool, clean_word, parse_dictionary_entries
+from assistant.tools.dictionary import (
+    DictionaryTool,
+    clean_word,
+    decode_audio_bytes,
+    fetch_pronunciation_audio,
+    is_allowed_audio_url,
+    parse_dictionary_entries,
+)
 
 SAMPLE_LOVE_PAYLOAD = [
     {
@@ -110,3 +121,29 @@ def test_define_word_followup_not_found_and_network_errors():
 
     net_err = DictionaryTool(client=httpx.Client(transport=httpx.MockTransport(broken))).define_word({"word": "love"})
     assert not net_err.ok and "couldn't reach the dictionary service" in net_err.message
+
+
+def _make_wav_bytes(samples: int = 800, rate: int = 16_000) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes((np.zeros(samples, dtype=np.int16)).tobytes())
+    return buf.getvalue()
+
+
+def test_pronunciation_audio_url_allowlist_and_pyav_decode():
+    assert is_allowed_audio_url("https://api.dictionaryapi.dev/media/sounds/en/love-us.mp3")
+    assert is_allowed_audio_url("https://ssl.gstatic.com/dictionary/static/sounds/20200429/love--_us_1.mp3")
+    assert not is_allowed_audio_url("http://api.dictionaryapi.dev/media/sounds/en/love-us.mp3")
+    assert not is_allowed_audio_url("https://evil.example.com/clip.mp3")
+
+    wav_bytes = _make_wav_bytes(800, 16_000)
+    pcm, rate = decode_audio_bytes(wav_bytes)
+    assert rate == 16_000 and pcm.dtype == np.float32 and len(pcm) == 800
+
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, content=wav_bytes)))
+    fetched = fetch_pronunciation_audio("//ssl.gstatic.com/dictionary/static/sounds/love.wav", client=client)
+    assert fetched is not None and fetched[1] == 16_000 and len(fetched[0]) == 800
+    assert fetch_pronunciation_audio("https://evil.example.com/love.wav", client=client) is None

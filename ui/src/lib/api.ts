@@ -92,6 +92,16 @@ export function postStop(): Promise<{ stopped: boolean; state: string }> {
 	return request('/api/stop', { method: 'POST' });
 }
 
+export function postPronounce(
+	word: string,
+	audio = '',
+): Promise<{ played: boolean; source: 'audio' | 'tts' }> {
+	return request('/api/audio/pronounce', {
+		method: 'POST',
+		body: JSON.stringify({ word, audio }),
+	});
+}
+
 export function postWake(enabled: boolean): Promise<{ enabled: boolean; phrase: string }> {
 	return request('/api/wake', {
 		method: 'POST',

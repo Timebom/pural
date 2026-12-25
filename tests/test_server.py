@@ -514,3 +514,29 @@ def test_assistant_rich_weather_card_propagates_through_http_and_history(tmp_pat
 
         hist = client.get("/api/history").json()["history"]
         assert hist[-1]["card"] == sample_card
+
+
+def test_pronounce_endpoint_plays_audio_clip_and_falls_back_to_tts_when_muted(tmp_path, monkeypatch):
+    played_clips: list[int] = []
+    app, _, created = _make_app(tmp_path, player=lambda samples, rate: played_clips.append(len(samples)))
+    with TestClient(app) as client:
+        # Even when SOUND: OFF (muted), explicit Play button still plays!
+        created[0].set_muted(True)
+
+        # 1. Remote audio clip succeeds via backend PyAV decode
+        monkeypatch.setattr(
+            "assistant.tools.dictionary.fetch_pronunciation_audio",
+            lambda url: (np.ones(32, dtype=np.float32), 24_000),
+        )
+        res = client.post(
+            "/api/audio/pronounce",
+            json={"word": "love", "audio": "https://api.dictionaryapi.dev/media/sounds/en/love-us.mp3"},
+        )
+        assert res.status_code == 200 and res.json() == {"played": True, "source": "audio"}
+        assert played_clips == [32]
+
+        # 2. Remote audio fails/missing -> falls back to local TTS seamlessly
+        monkeypatch.setattr("assistant.tools.dictionary.fetch_pronunciation_audio", lambda url: None)
+        res2 = client.post("/api/audio/pronounce", json={"word": "love", "audio": ""})
+        assert res2.status_code == 200 and res2.json() == {"played": True, "source": "tts"}
+        assert played_clips == [32, 8]

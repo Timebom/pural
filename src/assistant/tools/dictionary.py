@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
+import numpy as np
 
 from assistant.interfaces import FollowUp, ToolResult
 
 log = logging.getLogger(__name__)
 
 DICTIONARY_URL = "https://api.dictionaryapi.dev/api/v2/entries/en/{word}"
+ALLOWED_AUDIO_HOSTS: frozenset[str] = frozenset({
+    "api.dictionaryapi.dev",
+    "ssl.gstatic.com",
+    "upload.wikimedia.org",
+})
+_MAX_AUDIO_BYTES = 2 * 1024 * 1024  # 2 MB cap for pronunciation clips
 
 _WORD_PREFIX = re.compile(r"^(?:the\s+word|word|the|an?)\s+", re.IGNORECASE)
 _EDGE_PUNCT = re.compile(r"^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$")
@@ -34,6 +42,62 @@ def _normalize_audio_url(url: str) -> str:
     if url.startswith("//"):
         return f"https:{url}"
     return url
+
+
+def is_allowed_audio_url(url: str) -> bool:
+    """Only allow HTTPS pronunciation audio from known dictionary hosts."""
+    if not url:
+        return False
+    parsed = urlparse(url)
+    return parsed.scheme == "https" and (parsed.hostname or "").lower() in ALLOWED_AUDIO_HOSTS
+
+
+def decode_audio_bytes(raw: bytes) -> tuple[np.ndarray, int]:
+    """Decode MP3/OGG/WAV bytes into float32 mono PCM using bundled PyAV (FFmpeg)."""
+    import av
+
+    chunks: list[np.ndarray] = []
+    with av.open(io.BytesIO(raw)) as container:
+        if not container.streams.audio:
+            raise ValueError("no audio stream found")
+        astream = container.streams.audio[0]
+        rate = int(astream.rate or 24_000)
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=rate)
+        for frame in container.decode(astream):
+            for rframe in resampler.resample(frame):
+                chunks.append(rframe.to_ndarray().reshape(-1))
+        for rframe in resampler.resample(None):
+            chunks.append(rframe.to_ndarray().reshape(-1))
+    if not chunks:
+        raise ValueError("decoded audio clip was empty")
+    return np.concatenate(chunks).astype(np.float32), rate
+
+
+def fetch_pronunciation_audio(
+    url: str,
+    *,
+    client: httpx.Client | None = None,
+    timeout: float = 8.0,
+) -> tuple[np.ndarray, int] | None:
+    """Download and decode a dictionary pronunciation audio clip safely."""
+    normalized = _normalize_audio_url(url)
+    if not is_allowed_audio_url(normalized):
+        return None
+    owns_client = client is None
+    http = client or httpx.Client(follow_redirects=True, timeout=timeout)
+    try:
+        resp = http.get(normalized)
+        resp.raise_for_status()
+        raw = resp.content
+        if not raw or len(raw) > _MAX_AUDIO_BYTES:
+            return None
+        return decode_audio_bytes(raw)
+    except Exception as e:
+        log.warning("pronunciation audio fetch/decode failed for %s: %s", normalized, e)
+        return None
+    finally:
+        if owns_client:
+            http.close()
 
 
 def _dedupe(items: list[str], limit: int = 6) -> list[str]:
