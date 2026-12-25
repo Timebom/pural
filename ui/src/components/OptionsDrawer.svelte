@@ -52,7 +52,9 @@
 				type="button"
 				class="retro-btn-sm"
 				onclick={() => assistantStore.toggleMute()}
-				title="Toggle voice speech output"
+				title={!assistantStore.hasSpeaker && assistantStore.ttsProblem
+					? `Voice unavailable: ${assistantStore.ttsProblem}`
+					: 'Toggle voice speech output'}
 			>
 				{assistantStore.muted ? 'SOUND: OFF' : 'SOUND: ON'}
 			</button>

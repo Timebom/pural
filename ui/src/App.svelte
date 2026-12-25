@@ -163,6 +163,16 @@
 				/>
 			</div>
 
+			{#if assistantStore.ttsProblem}
+				<button
+					type="button"
+					onclick={openSettingsFromBanner}
+					class="border-retro-border bg-retro-yellow/25 hover:bg-retro-yellow/40 cursor-pointer rounded-lg border-2 px-3 py-1.5 text-xs transition-colors"
+				>
+					Voice muted (models missing) · click to select or download Models Directory
+				</button>
+			{/if}
+
 			{#if assistantStore.llmProblem}
 				<button
 					type="button"

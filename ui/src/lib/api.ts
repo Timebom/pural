@@ -3,8 +3,11 @@ import type {
 	AudioDevicesResponse,
 	CNNFeedbackResponse,
 	ConfigResponse,
+	DirectoryPickResponse,
 	LLMBackendKind,
+	ModelDownloadResponse,
 	ModelsResponse,
+	ModelStatusResponse,
 	MusicCardData,
 	RichCard,
 	StatusResponse,
@@ -66,6 +69,35 @@ export function fetchModels(backend?: LLMBackendKind, host?: string): Promise<Mo
 
 export function fetchAudioDevices(): Promise<AudioDevicesResponse> {
 	return request<AudioDevicesResponse>('/api/audio/devices');
+}
+
+export function fetchModelStatus(modelsDir?: string): Promise<ModelStatusResponse> {
+	const params = new URLSearchParams();
+	if (modelsDir !== undefined) params.set('models_dir', modelsDir);
+	const qs = params.toString();
+	return request<ModelStatusResponse>(`/api/models/status${qs ? `?${qs}` : ''}`);
+}
+
+export function postDownloadModels(
+	targets: string[] = [],
+	modelsDir?: string,
+	force = false,
+): Promise<ModelDownloadResponse> {
+	return request<ModelDownloadResponse>('/api/models/download', {
+		method: 'POST',
+		body: JSON.stringify({
+			targets,
+			...(modelsDir !== undefined ? { models_dir: modelsDir } : {}),
+			force,
+		}),
+	});
+}
+
+export function postPickDirectory(initialDir?: string): Promise<DirectoryPickResponse> {
+	return request<DirectoryPickResponse>('/api/system/pick-directory', {
+		method: 'POST',
+		body: JSON.stringify(initialDir !== undefined ? { initial_dir: initialDir } : {}),
+	});
 }
 
 export function postChat(

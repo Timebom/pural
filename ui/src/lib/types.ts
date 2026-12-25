@@ -114,6 +114,8 @@ export interface SnapshotFrame {
 	type: 'snapshot';
 	state: AssistantState;
 	muted: boolean;
+	has_speaker?: boolean;
+	tts_problem?: string | null;
 	llm_problem: string | null;
 	voice_available: boolean;
 	wake_available: boolean;
@@ -151,6 +153,8 @@ export interface ConfigUpdatedFrame {
 	type: 'config_updated';
 	state: AssistantState;
 	muted: boolean;
+	has_speaker?: boolean;
+	tts_problem?: string | null;
 	llm_problem: string | null;
 	wake_enabled?: boolean;
 	wake_phrase?: string;
@@ -204,6 +208,7 @@ export interface ModelsResponse {
 }
 
 export interface AssistantSettings {
+	models_dir: string;
 	audio: {
 		input_device: number | null;
 	};
@@ -304,7 +309,40 @@ export interface AssistantSettings {
 export interface ConfigResponse {
 	config: AssistantSettings;
 	path: string;
+	default_models_dir?: string;
 	llm_problem: string | null;
+	tts_problem?: string | null;
+	has_speaker?: boolean;
+}
+
+export interface ModelTargetStatus {
+	name: string;
+	present: boolean;
+	detail: string;
+}
+
+export interface ModelStatusResponse {
+	models_dir: string;
+	default_models_dir: string;
+	exists: boolean;
+	targets: ModelTargetStatus[];
+}
+
+export interface ModelDownloadResponse {
+	ok: boolean;
+	targets: string[];
+	models_dir: string;
+	messages: string[];
+	muted: boolean;
+	has_speaker: boolean;
+	tts_problem: string | null;
+}
+
+export interface DirectoryPickResponse {
+	path: string | null;
+	cancelled: boolean;
+	supported: boolean;
+	error: string | null;
 }
 
 export type FeedbackReason = 'unknown' | 'low_confidence' | 'borderline';

@@ -24,6 +24,8 @@ export class AssistantStore {
 	connection = $state<ConnectionState>('connecting');
 	state = $state<AssistantState>('idle');
 	muted = $state<boolean>(false);
+	hasSpeaker = $state<boolean>(true);
+	ttsProblem = $state<string | null>(null);
 	llmProblem = $state<string | null>(null);
 	voiceAvailable = $state<boolean>(false);
 	wakeAvailable = $state<boolean>(false);
@@ -204,6 +206,8 @@ export class AssistantStore {
 			case 'snapshot':
 				this.state = frame.state;
 				this.muted = frame.muted;
+				this.hasSpeaker = frame.has_speaker ?? !frame.muted;
+				this.ttsProblem = frame.tts_problem ?? null;
 				this.llmProblem = frame.llm_problem;
 				this.voiceAvailable = frame.voice_available;
 				this.wakeAvailable = frame.wake_available;
@@ -247,6 +251,12 @@ export class AssistantStore {
 			case 'config_updated':
 				this.state = frame.state;
 				this.muted = frame.muted;
+				if (typeof frame.has_speaker === 'boolean') {
+					this.hasSpeaker = frame.has_speaker;
+				}
+				if (frame.tts_problem !== undefined) {
+					this.ttsProblem = frame.tts_problem;
+				}
 				this.llmProblem = frame.llm_problem;
 				if (typeof frame.wake_enabled === 'boolean') {
 					this.wakeEnabled = frame.wake_enabled;

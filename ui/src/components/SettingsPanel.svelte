@@ -1,12 +1,21 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fetchAudioDevices, fetchConfig, fetchModels, patchConfig } from '../lib/api';
+	import {
+		fetchAudioDevices,
+		fetchConfig,
+		fetchModels,
+		fetchModelStatus,
+		patchConfig,
+		postDownloadModels,
+		postPickDirectory,
+	} from '../lib/api';
 	import { updateDesktopToggleShortcut } from '../lib/runtime';
 	import RetroSelect, { type SelectOption } from './RetroSelect.svelte';
 	import type {
 		AssistantSettings,
 		AudioDevice,
 		LLMBackendKind,
+		ModelTargetStatus,
 		MoonshineModelKind,
 		STTEngineKind,
 		TTSEngineKind,
@@ -53,14 +62,32 @@
 	let recordingShortcut = $state(false);
 
 	let configPath = $state('');
+	let defaultModelsDir = $state('');
 	let cfg = $state<AssistantSettings | null>(null);
 
 	let models = $state<string[]>([]);
 	let modelsLoading = $state(false);
 	let modelsError = $state<string | null>(null);
 
+	let modelTargets = $state<ModelTargetStatus[]>([]);
+	let modelStatusLoading = $state(false);
+	let modelStatusError = $state<string | null>(null);
+	let pickingModelsDir = $state(false);
+	let downloadingModels = $state(false);
+	let downloadNotice = $state<string | null>(null);
+
 	let audioDevices = $state<AudioDevice[]>([]);
 	let audioError = $state<string | null>(null);
+
+	const activeModelTargets = $derived.by<ModelTargetStatus[]>(() => {
+		if (!cfg) return [];
+		const wanted = new Set<string>(['vad', cfg.tts.engine, cfg.stt.engine]);
+		return modelTargets.filter((t) => wanted.has(t.name));
+	});
+
+	const missingActiveCount = $derived(
+		activeModelTargets.filter((t) => !t.present).length,
+	);
 
 	const inputDevices = $derived(audioDevices.filter((d) => d.inputs > 0));
 
@@ -102,6 +129,64 @@
 		}
 	}
 
+	async function refreshModelStatus(dir?: string): Promise<void> {
+		modelStatusLoading = true;
+		modelStatusError = null;
+		try {
+			const res = await fetchModelStatus(dir);
+			modelTargets = res.targets;
+			if (res.default_models_dir) {
+				defaultModelsDir = res.default_models_dir;
+			}
+		} catch (e) {
+			modelStatusError = e instanceof Error ? e.message : String(e);
+		} finally {
+			modelStatusLoading = false;
+		}
+	}
+
+	async function browseModelsDir(): Promise<void> {
+		if (!cfg || pickingModelsDir) return;
+		pickingModelsDir = true;
+		modelStatusError = null;
+		downloadNotice = null;
+		try {
+			const res = await postPickDirectory(cfg.models_dir);
+			if (res.path) {
+				cfg.models_dir = res.path;
+				await refreshModelStatus(res.path);
+			} else if (res.error && !res.cancelled) {
+				modelStatusError = res.error;
+			}
+		} catch (e) {
+			modelStatusError = e instanceof Error ? e.message : String(e);
+		} finally {
+			pickingModelsDir = false;
+		}
+	}
+
+	async function downloadActiveModels(): Promise<void> {
+		if (!cfg || downloadingModels) return;
+		downloadingModels = true;
+		modelStatusError = null;
+		downloadNotice = null;
+		try {
+			const targets = Array.from(new Set<string>(['vad', cfg.tts.engine, cfg.stt.engine]));
+			const res = await postDownloadModels(targets, cfg.models_dir.trim());
+			cfg.models_dir = res.models_dir;
+			downloadNotice = res.has_speaker
+				? `Models ready in ${res.models_dir} — voice enabled!`
+				: res.tts_problem
+					? `Downloaded models, but TTS warning: ${res.tts_problem}`
+					: `Models ready in ${res.models_dir}`;
+			await refreshModelStatus(res.models_dir);
+		} catch (e) {
+			modelStatusError = e instanceof Error ? e.message : String(e);
+		} finally {
+			downloadingModels = false;
+		}
+	}
+
 	async function loadAll(): Promise<void> {
 		loading = true;
 		loadError = null;
@@ -109,9 +194,13 @@
 			const [configRes, devRes] = await Promise.all([fetchConfig(), fetchAudioDevices()]);
 			cfg = configRes.config;
 			configPath = configRes.path;
+			defaultModelsDir = configRes.default_models_dir ?? configRes.config.models_dir;
 			audioDevices = devRes.devices;
 			audioError = devRes.error;
-			await refreshModels(configRes.config.llm.backend, configRes.config.llm.host);
+			await Promise.all([
+				refreshModels(configRes.config.llm.backend, configRes.config.llm.host),
+				refreshModelStatus(configRes.config.models_dir),
+			]);
 		} catch (e) {
 			loadError = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -183,6 +272,7 @@
 		saveError = null;
 		try {
 			const res = await patchConfig({
+				models_dir: cfg.models_dir.trim(),
 				audio: cfg.audio,
 				wake: cfg.wake,
 				vad: {
@@ -260,13 +350,20 @@
 			});
 			cfg = res.config;
 			configPath = res.path;
+			if (res.default_models_dir) {
+				defaultModelsDir = res.default_models_dir;
+			}
+			void refreshModelStatus(res.config.models_dir);
 			const shortcutErr = await updateDesktopToggleShortcut(res.config.shortcuts.toggle_window);
+			const warnings = [
+				res.tts_problem ? `TTS: ${res.tts_problem}` : null,
+				res.llm_problem ? `LLM: ${res.llm_problem}` : null,
+			].filter(Boolean);
 			if (shortcutErr) {
 				saveError = `Saved config, but hotkey failed: ${shortcutErr}`;
 			} else {
-				saveMessage = res.llm_problem
-					? `Saved (LLM warning: ${res.llm_problem})`
-					: 'Saved & reloaded';
+				saveMessage =
+					warnings.length > 0 ? `Saved (${warnings.join(' · ')})` : 'Saved & reloaded';
 			}
 		} catch (e) {
 			saveError = e instanceof Error ? e.message : String(e);
@@ -478,6 +575,100 @@
 		<!-- 2. Audio & Voice -->
 		<section class="space-y-4">
 			<h2 class="border-retro-border border-b-2 pb-2 text-lg tracking-wide">Audio &amp; Voice</h2>
+
+			<!-- Models Directory -->
+			<div class="border-retro-border bg-secondary/50 space-y-3 rounded-xl border-2 p-3.5">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div>
+						<label
+							class="block text-xs font-bold uppercase text-text-main"
+							for="models-dir"
+						>
+							Models Directory
+						</label>
+						<span class="text-[11px] text-text-muted">
+							Relative model paths resolve here (default: {defaultModelsDir || '~/.assistant/models'})
+						</span>
+					</div>
+					{#if defaultModelsDir && cfg.models_dir.trim() !== defaultModelsDir}
+						<button
+							type="button"
+							class="retro-btn-sm text-[11px]"
+							onclick={() => {
+								if (!cfg) return;
+								cfg.models_dir = defaultModelsDir;
+								void refreshModelStatus(defaultModelsDir);
+							}}
+						>
+							DEFAULT
+						</button>
+					{/if}
+				</div>
+
+				<div class="flex flex-wrap gap-2">
+					<input
+						id="models-dir"
+						type="text"
+						class="retro-input min-w-0 flex-1"
+						bind:value={cfg.models_dir}
+						placeholder={defaultModelsDir || '~/.assistant/models'}
+					/>
+					<button
+						type="button"
+						class="retro-btn-sm shrink-0"
+						disabled={pickingModelsDir}
+						onclick={browseModelsDir}
+					>
+						{pickingModelsDir ? '...' : 'BROWSE'}
+					</button>
+					<button
+						type="button"
+						class="retro-btn-sm shrink-0"
+						disabled={modelStatusLoading}
+						onclick={() => cfg && refreshModelStatus(cfg.models_dir.trim())}
+					>
+						{modelStatusLoading ? '...' : 'CHECK'}
+					</button>
+				</div>
+
+				{#if activeModelTargets.length > 0}
+					<div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+						<div class="flex flex-wrap items-center gap-1.5">
+							{#each activeModelTargets as target}
+								<span
+									title={target.detail}
+									class={`retro-badge text-[10px] uppercase ${
+										target.present ? 'bg-retro-green/35' : 'bg-retro-red/30'
+									}`}
+								>
+									{target.name}: {target.present ? 'OK' : 'MISSING'}
+								</span>
+							{/each}
+						</div>
+						<button
+							type="button"
+							class={`retro-btn-sm shrink-0 text-[11px] ${
+								missingActiveCount > 0 ? 'bg-retro-purple/40' : ''
+							}`}
+							disabled={downloadingModels}
+							onclick={downloadActiveModels}
+						>
+							{downloadingModels
+								? 'DOWNLOADING...'
+								: missingActiveCount > 0
+									? 'DOWNLOAD MISSING'
+									: 'RE-CHECK / SYNC'}
+						</button>
+					</div>
+				{/if}
+
+				{#if downloadNotice}
+					<p class="text-xs font-bold text-text-main">{downloadNotice}</p>
+				{/if}
+				{#if modelStatusError}
+					<p class="text-xs text-text-muted">[MODELS] {modelStatusError}</p>
+				{/if}
+			</div>
 
 			<div class="grid gap-4 sm:grid-cols-2">
 				<div class="sm:col-span-2">

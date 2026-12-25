@@ -49,19 +49,20 @@ class DownloadError(Exception):
 
 def file_assets_for(cfg: Settings) -> dict[str, list[DownloadAsset]]:
     """Direct HTTP file assets resolved against the active Settings paths."""
-    piper_onnx = cfg.tts.path.expanduser()
+    resolved = cfg.with_resolved_model_paths()
+    piper_onnx = resolved.tts.path
     piper_json = Path(f"{piper_onnx}.json")
     return {
         "vad": [
-            DownloadAsset("Silero VAD ONNX", SILERO_VAD_URL, cfg.vad.path.expanduser()),
+            DownloadAsset("Silero VAD ONNX", SILERO_VAD_URL, resolved.vad.path),
         ],
         "piper": [
             DownloadAsset("Piper voice ONNX", PIPER_ALBA_ONNX_URL, piper_onnx),
             DownloadAsset("Piper voice JSON", PIPER_ALBA_JSON_URL, piper_json),
         ],
         "kokoro": [
-            DownloadAsset("Kokoro 82M ONNX", KOKORO_MODEL_URL, cfg.tts.kokoro.model.expanduser()),
-            DownloadAsset("Kokoro voices", KOKORO_VOICES_URL, cfg.tts.kokoro.voices.expanduser()),
+            DownloadAsset("Kokoro 82M ONNX", KOKORO_MODEL_URL, resolved.tts.kokoro.model),
+            DownloadAsset("Kokoro voices", KOKORO_VOICES_URL, resolved.tts.kokoro.voices),
         ],
     }
 
@@ -115,25 +116,26 @@ def _dir_has_files(path: Path) -> bool:
 
 def target_status(cfg: Settings) -> list[tuple[str, bool, str]]:
     """Return (target_name, is_present, destination_summary) for every downloadable target."""
-    assets = file_assets_for(cfg)
+    resolved = cfg.with_resolved_model_paths()
+    assets = file_assets_for(resolved)
     rows: list[tuple[str, bool, str]] = []
     for name in ("vad", "piper", "kokoro"):
         items = assets[name]
         present = all(a.dest.is_file() for a in items)
         rows.append((name, present, ", ".join(str(a.dest) for a in items)))
     rows.append(("wake", True, "openWakeWord built-in package cache"))
-    rows.append(("whisper", _dir_has_files(cfg.stt.download_root), str(cfg.stt.download_root)))
+    rows.append(("whisper", _dir_has_files(resolved.stt.download_root), str(resolved.stt.download_root)))
     rows.append((
         "moonshine",
-        _dir_has_files(cfg.stt.moonshine.download_root),
-        str(cfg.stt.moonshine.download_root),
+        _dir_has_files(resolved.stt.moonshine.download_root),
+        str(resolved.stt.moonshine.download_root),
     ))
     rows.append((
         "supertonic",
-        _dir_has_files(Path(cfg.tts.supertonic.model_dir)),
-        cfg.tts.supertonic.model_dir,
+        _dir_has_files(Path(resolved.tts.supertonic.model_dir)),
+        resolved.tts.supertonic.model_dir,
     ))
-    phonon_model = cfg.tts.phonon.model.strip()
+    phonon_model = resolved.tts.phonon.model.strip()
     if not phonon_model or phonon_model.startswith("hf://"):
         phonon_present = True
         phonon_summary = f"{phonon_model or 'ptts default'} (Hugging Face Hub cache)"
@@ -153,7 +155,8 @@ def download_target(
     log_fn: Callable[[str], None] = print,
 ) -> list[str]:
     """Download or pre-cache one model target. Returns human-readable status lines."""
-    assets = file_assets_for(cfg)
+    resolved = cfg.with_resolved_model_paths()
+    assets = file_assets_for(resolved)
     messages: list[str] = []
 
     if name in assets:
@@ -191,47 +194,47 @@ def download_target(
         try:
             from assistant.stt import FasterWhisperSTT
             FasterWhisperSTT(
-                cfg.stt.model, cfg.stt.download_root, cfg.stt.device, cfg.stt.compute_type
+                resolved.stt.model, resolved.stt.download_root, resolved.stt.device, resolved.stt.compute_type
             )
         except Exception as e:
             raise DownloadError(f"Whisper pre-cache failed: {e}") from e
-        msg = f"[CACHED] Whisper ({cfg.stt.model}) -> {cfg.stt.download_root}"
+        msg = f"[CACHED] Whisper ({resolved.stt.model}) -> {resolved.stt.download_root}"
         log_fn(msg)
         return [msg]
 
     if name == "moonshine":
         try:
             from assistant.stt import MoonshineSTT
-            engine = MoonshineSTT(cfg.stt.moonshine.model, cfg.stt.moonshine.download_root)
+            engine = MoonshineSTT(resolved.stt.moonshine.model, resolved.stt.moonshine.download_root)
             engine.close()
         except Exception as e:
             raise DownloadError(f"Moonshine pre-cache failed: {e}") from e
-        msg = f"[CACHED] Moonshine ({cfg.stt.moonshine.model}) -> {cfg.stt.moonshine.download_root}"
+        msg = f"[CACHED] Moonshine ({resolved.stt.moonshine.model}) -> {resolved.stt.moonshine.download_root}"
         log_fn(msg)
         return [msg]
 
     if name == "supertonic":
         try:
             from assistant.tts import SupertonicTTS
-            s = cfg.tts.supertonic
+            s = resolved.tts.supertonic
             SupertonicTTS(s.model_dir, s.voice, s.speed, s.steps, s.lang)
         except Exception as e:
             raise DownloadError(f"Supertonic pre-cache failed: {e}") from e
-        msg = f"[CACHED] Supertonic -> {cfg.tts.supertonic.model_dir}"
+        msg = f"[CACHED] Supertonic -> {resolved.tts.supertonic.model_dir}"
         log_fn(msg)
         return [msg]
 
     if name == "phonon":
         try:
             from assistant.tts import PhononTTS
-            p = cfg.tts.phonon
+            p = resolved.tts.phonon
             engine = PhononTTS(p.model, p.voice, p.quant)
             # ptts downloads catalog voices lazily on first synthesis; warm once to cache it.
             engine.synthesize("ready")
         except Exception as e:
             raise DownloadError(f"Phonon pre-cache failed: {e}") from e
-        label = cfg.tts.phonon.model.strip() or "default (HF Hub)"
-        msg = f"[CACHED] Phonon ({label}, voice={cfg.tts.phonon.voice or 'default'})"
+        label = resolved.tts.phonon.model.strip() or "default (HF Hub)"
+        msg = f"[CACHED] Phonon ({label}, voice={resolved.tts.phonon.voice or 'default'})"
         log_fn(msg)
         return [msg]
 

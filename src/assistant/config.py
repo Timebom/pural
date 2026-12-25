@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 
 class ConfigError(Exception):
@@ -146,7 +146,31 @@ class ShortcutsSettings(_Section):
     toggle_window: str = "Control+Shift+Space"  # unified desktop toggle hotkey (blank = disabled)
 
 
+def default_models_dir() -> Path:
+    return Path.home() / ".assistant" / "models"
+
+
+def resolve_model_asset(raw: str | Path, models_dir: Path | None = None) -> Path:
+    """Resolve a model file or cache directory relative to models_dir (~/.assistant/models).
+
+    - Absolute paths and ~-prefixed paths are preserved as-is.
+    - Relative paths starting with 'models/' strip the leading 'models' prefix and
+      anchor inside models_dir (e.g. 'models/vad/silero_vad.onnx' -> '<models_dir>/vad/silero_vad.onnx').
+    - Other relative paths anchor directly inside models_dir.
+    """
+    path = Path(raw).expanduser()
+    if path.is_absolute():
+        return path
+    base = (models_dir if models_dir is not None else default_models_dir()).expanduser()
+    parts = path.parts
+    if parts and parts[0] == "models":
+        rel = Path(*parts[1:]) if len(parts) > 1 else Path()
+        return base / rel
+    return base / path
+
+
 class Settings(_Section):
+    models_dir: Path = Field(default_factory=default_models_dir)
     audio: AudioSettings = Field(default_factory=AudioSettings)
     vad: VADSettings = Field(default_factory=VADSettings)
     wake: WakeSettings = Field(default_factory=WakeSettings)
@@ -156,6 +180,67 @@ class Settings(_Section):
     llm: LLMSettings = Field(default_factory=LLMSettings)
     tools: ToolsSettings = Field(default_factory=ToolsSettings)
     shortcuts: ShortcutsSettings = Field(default_factory=ShortcutsSettings)
+
+    @field_validator("models_dir", mode="before")
+    @classmethod
+    def _default_blank_models_dir(cls, value: Any) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return default_models_dir()
+        return value
+
+    def resolve_model_path(self, raw: str | Path) -> Path:
+        return resolve_model_asset(raw, self.models_dir)
+
+    def with_resolved_model_paths(self) -> "Settings":
+        """Return a copy of Settings with all relative model paths anchored under models_dir."""
+        base = self.models_dir.expanduser()
+        phonon_model = self.tts.phonon.model.strip()
+        if phonon_model and not phonon_model.startswith("hf://"):
+            resolved_phonon_model = str(resolve_model_asset(phonon_model, base))
+        else:
+            resolved_phonon_model = self.tts.phonon.model
+
+        return self.model_copy(
+            update={
+                "models_dir": base,
+                "vad": self.vad.model_copy(
+                    update={"path": resolve_model_asset(self.vad.path, base)}
+                ),
+                "stt": self.stt.model_copy(
+                    update={
+                        "download_root": resolve_model_asset(self.stt.download_root, base),
+                        "moonshine": self.stt.moonshine.model_copy(
+                            update={
+                                "download_root": resolve_model_asset(
+                                    self.stt.moonshine.download_root, base
+                                )
+                            }
+                        ),
+                    }
+                ),
+                "tts": self.tts.model_copy(
+                    update={
+                        "path": resolve_model_asset(self.tts.path, base),
+                        "phonon": self.tts.phonon.model_copy(
+                            update={"model": resolved_phonon_model}
+                        ),
+                        "supertonic": self.tts.supertonic.model_copy(
+                            update={
+                                "model_dir": str(
+                                    resolve_model_asset(self.tts.supertonic.model_dir, base)
+                                )
+                            }
+                        ),
+                        "kokoro": self.tts.kokoro.model_copy(
+                            update={
+                                "model": resolve_model_asset(self.tts.kokoro.model, base),
+                                "voices": resolve_model_asset(self.tts.kokoro.voices, base),
+                            }
+                        ),
+                    }
+                ),
+            }
+        )
 
 
 def default_config_path() -> Path:

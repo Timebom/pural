@@ -106,9 +106,11 @@ class AssistantController:
         engine: IntentEngine | None = None,
         command_engine: IntentEngine | None = None,
         runtime_factory: Callable[[Callable[[str], None], Settings], ToolRuntime] | None = None,
+        tts_problem: str | None = None,
     ) -> None:
         self._cfg = cfg
         self._speaker = speaker
+        self._tts_problem = tts_problem
         self._state: AssistantState = "idle"
         self._state_lock = threading.Lock()
         self._turn_lock = threading.Lock()
@@ -158,6 +160,14 @@ class AssistantController:
     @property
     def runtime(self) -> ToolRuntime:
         return self._runtime
+
+    @property
+    def has_speaker(self) -> bool:
+        return self._speaker is not None
+
+    @property
+    def tts_problem(self) -> str | None:
+        return self._tts_problem
 
     @property
     def muted(self) -> bool:

@@ -103,8 +103,9 @@ def main() -> None:
         run_server(effective_cfg, config_path=args.config, host=args.host, port=args.port)
         return
 
+    resolved_cfg = effective_cfg.with_resolved_model_paths()
     try:
-        tts = create_tts(effective_cfg.tts, tts_name)
+        tts = create_tts(resolved_cfg.tts, tts_name)
     except (ValueError, FileNotFoundError, ImportError, OSError, RuntimeError) as e:
         sys.exit(f"Could not start the '{tts_name}' speech engine: {e}")
 
@@ -134,9 +135,9 @@ def main() -> None:
             "max_seconds": cfg.vad.max_seconds,
             "preroll_frames": cfg.vad.preroll_frames,
         }
-        vad = SileroVAD(cfg.vad.path, threshold=cfg.vad.threshold)
+        vad = SileroVAD(resolved_cfg.vad.path, threshold=resolved_cfg.vad.threshold)
         try:
-            stt = stt_menu.create_stt(effective_cfg.stt, stt_name)
+            stt = stt_menu.create_stt(resolved_cfg.stt, stt_name)
         except (ValueError, FileNotFoundError, ImportError, OSError, RuntimeError) as e:
             controller.close()
             sys.exit(f"Could not start the '{stt_name}' speech recognition engine: {e}")

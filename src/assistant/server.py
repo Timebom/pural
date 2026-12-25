@@ -1,5 +1,8 @@
 import asyncio
 import logging
+import platform
+import shutil
+import subprocess
 import sys
 import threading
 from collections import deque
@@ -18,6 +21,7 @@ from assistant.config import (
     LLMSettings,
     Settings,
     default_config_path,
+    default_models_dir,
     merge_settings,
     save_settings,
 )
@@ -60,6 +64,116 @@ class MusicActionRequest(BaseModel):
 
 class TimerCancelRequest(BaseModel):
     which: str = ""
+
+
+class ModelDownloadRequest(BaseModel):
+    targets: list[str] = []
+    models_dir: str | None = None
+    force: bool = False
+
+
+class DirectoryPickRequest(BaseModel):
+    initial_dir: str | None = None
+
+
+def _pick_directory_native(initial_dir: str | None = None) -> dict[str, Any]:
+    """Open an OS-native folder chooser without requiring extra Python/Rust GUI crates."""
+    system = platform.system()
+    start = Path(initial_dir).expanduser() if initial_dir else default_models_dir()
+    if not start.is_dir():
+        start = start.parent if start.parent.is_dir() else Path.home()
+
+    try:
+        if system == "Linux":
+            if shutil.which("zenity"):
+                proc = subprocess.run(
+                    [
+                        "zenity",
+                        "--file-selection",
+                        "--directory",
+                        "--title=Select Pural Models Directory",
+                        f"--filename={start}/",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+                selected = proc.stdout.strip()
+                if proc.returncode == 0 and selected:
+                    return {"path": selected, "cancelled": False, "supported": True, "error": None}
+                return {"path": None, "cancelled": True, "supported": True, "error": None}
+            if shutil.which("kdialog"):
+                proc = subprocess.run(
+                    [
+                        "kdialog",
+                        "--getexistingdirectory",
+                        str(start),
+                        "--title",
+                        "Select Pural Models Directory",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                    check=False,
+                )
+                selected = proc.stdout.strip()
+                if proc.returncode == 0 and selected:
+                    return {"path": selected, "cancelled": False, "supported": True, "error": None}
+                return {"path": None, "cancelled": True, "supported": True, "error": None}
+            return {
+                "path": None,
+                "cancelled": False,
+                "supported": False,
+                "error": "No native folder picker (zenity or kdialog) found; enter the path manually.",
+            }
+
+        if system == "Darwin":
+            escaped = str(start).replace("\\", "\\\\").replace('"', '\\"')
+            script = (
+                f'POSIX path of (choose folder with prompt "Select Pural Models Directory" '
+                f'default location (POSIX file "{escaped}"))'
+            )
+            proc = subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+            selected = proc.stdout.strip().rstrip("/")
+            if proc.returncode == 0 and selected:
+                return {"path": selected, "cancelled": False, "supported": True, "error": None}
+            return {"path": None, "cancelled": True, "supported": True, "error": None}
+
+        if system == "Windows":
+            ps_script = (
+                "Add-Type -AssemblyName System.Windows.Forms; "
+                "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                "$d.Description = 'Select Pural Models Directory'; "
+                "$d.SelectedPath = $env:PURAL_PICK_START; "
+                "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "
+                "Write-Output $d.SelectedPath }"
+            )
+            env = dict(**__import__("os").environ, PURAL_PICK_START=str(start))
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                timeout=120,
+                env=env,
+                creationflags=creationflags,
+                check=False,
+            )
+            selected = proc.stdout.strip()
+            if proc.returncode == 0 and selected:
+                return {"path": selected, "cancelled": False, "supported": True, "error": None}
+            return {"path": None, "cancelled": True, "supported": True, "error": None}
+    except Exception as e:
+        return {"path": None, "cancelled": False, "supported": False, "error": str(e)}
+
+    return {"path": None, "cancelled": False, "supported": False, "error": f"Unsupported OS: {system}"}
 
 
 def _event_to_payload(event: AssistantEvent) -> dict[str, Any]:
@@ -127,16 +241,17 @@ class _VoiceCapture:
         self._detector_key: tuple[str, float, float] | None = None
 
     def _ensure_loaded(self, cfg: Settings):
+        resolved = cfg.with_resolved_model_paths()
         key = (
-            str(cfg.vad.path),
-            cfg.vad.threshold,
-            cfg.stt.engine,
-            cfg.stt.model,
-            str(cfg.stt.download_root),
-            cfg.stt.device,
-            cfg.stt.compute_type,
-            cfg.stt.moonshine.model,
-            str(cfg.stt.moonshine.download_root),
+            str(resolved.vad.path),
+            resolved.vad.threshold,
+            resolved.stt.engine,
+            resolved.stt.model,
+            str(resolved.stt.download_root),
+            resolved.stt.device,
+            resolved.stt.compute_type,
+            resolved.stt.moonshine.model,
+            str(resolved.stt.moonshine.download_root),
         )
         if self._loaded_key == key and self._vad is not None and self._stt is not None:
             return self._vad, self._stt
@@ -144,8 +259,8 @@ class _VoiceCapture:
         from assistant.vad import SileroVAD
 
         old_stt = self._stt
-        self._vad = SileroVAD(cfg.vad.path, threshold=cfg.vad.threshold)
-        self._stt = create_stt(cfg.stt)
+        self._vad = SileroVAD(resolved.vad.path, threshold=resolved.vad.threshold)
+        self._stt = create_stt(resolved.stt)
         self._loaded_key = key
         close_fn = getattr(old_stt, "close", None)
         if callable(close_fn):
@@ -230,13 +345,16 @@ class _VoiceCapture:
 
 
 def _default_controller_factory(cfg: Settings) -> AssistantController:
+    resolved = cfg.with_resolved_model_paths()
     speaker: Speaker | None = None
+    tts_problem: str | None = None
     try:
         from assistant.tts import create_tts
-        speaker = Speaker(create_tts(cfg.tts))
+        speaker = Speaker(create_tts(resolved.tts))
     except Exception as e:
+        tts_problem = f"{e}"
         log.warning("TTS unavailable in UI mode (%s); continuing without speech output", e)
-    return AssistantController(cfg, speaker=speaker)
+    return AssistantController(cfg, speaker=speaker, tts_problem=tts_problem)
 
 
 def _default_audio_devices() -> list[dict[str, Any]]:
@@ -274,6 +392,7 @@ class _ServerState:
         self.history_lock = threading.Lock()
         self.listen_lock = threading.Lock()
         self.reload_lock = threading.Lock()
+        self.download_lock = threading.Lock()
         self._wake_lock = threading.Lock()
         self._wake_stop = threading.Event()
         self._wake_thread: threading.Thread | None = None
@@ -305,6 +424,8 @@ class _ServerState:
             "type": "snapshot",
             "state": self.controller.state,
             "muted": self.controller.muted,
+            "has_speaker": self.controller.has_speaker,
+            "tts_problem": self.controller.tts_problem,
             "llm_problem": self.controller.llm_problem,
             "voice_available": self.voice_capture is not None,
             "wake_available": self.wake_runner is not None,
@@ -409,9 +530,13 @@ class _ServerState:
             was_wake = self.wake_enabled
             if was_wake:
                 self.set_wake(False)
+            had_speaker = self.controller.has_speaker
             was_muted = self.controller.muted
             new_ctrl = self.controller_factory(new_cfg)
-            new_ctrl.set_muted(was_muted)
+            # Only preserve mute state when the previous controller had an active speaker.
+            # If TTS was previously missing (forcing muted=True) and is now loaded, unmute automatically.
+            if had_speaker:
+                new_ctrl.set_muted(was_muted)
             old_ctrl = self.controller
             old_unsub = self._unsubscribe
             self.cfg = new_cfg
@@ -425,6 +550,8 @@ class _ServerState:
                 "type": "config_updated",
                 "state": new_ctrl.state,
                 "muted": new_ctrl.muted,
+                "has_speaker": new_ctrl.has_speaker,
+                "tts_problem": new_ctrl.tts_problem,
                 "llm_problem": new_ctrl.llm_problem,
                 "wake_enabled": self.wake_enabled,
                 "wake_phrase": self.wake_phrase,
@@ -525,6 +652,8 @@ def create_app(
             "ok": True,
             "state": state.controller.state,
             "muted": state.controller.muted,
+            "has_speaker": state.controller.has_speaker,
+            "tts_problem": state.controller.tts_problem,
             "llm_problem": state.controller.llm_problem,
             "voice_available": state.voice_capture is not None,
             "wake_available": state.wake_runner is not None,
@@ -591,7 +720,10 @@ def create_app(
         return {
             "config": state.cfg.model_dump(mode="json"),
             "path": str(state.config_path),
+            "default_models_dir": str(default_models_dir()),
             "llm_problem": state.controller.llm_problem,
+            "tts_problem": state.controller.tts_problem,
+            "has_speaker": state.controller.has_speaker,
         }
 
     @app.patch("/api/config")
@@ -608,8 +740,102 @@ def create_app(
         return {
             "config": new_cfg.model_dump(mode="json"),
             "path": str(saved),
+            "default_models_dir": str(default_models_dir()),
             "llm_problem": new_ctrl.llm_problem,
+            "tts_problem": new_ctrl.tts_problem,
+            "has_speaker": new_ctrl.has_speaker,
         }
+
+    @app.get("/api/models/status")
+    async def models_status(models_dir: str | None = Query(default=None)) -> dict[str, Any]:
+        from assistant.downloader import target_status
+
+        probe_cfg = state.cfg
+        if models_dir is not None:
+            try:
+                probe_cfg = merge_settings(state.cfg, {"models_dir": models_dir})
+            except ConfigError as e:
+                raise HTTPException(status_code=422, detail=str(e)) from e
+
+        resolved = probe_cfg.with_resolved_model_paths()
+        rows = await asyncio.to_thread(target_status, resolved)
+        return {
+            "models_dir": str(resolved.models_dir),
+            "default_models_dir": str(default_models_dir()),
+            "exists": resolved.models_dir.is_dir(),
+            "targets": [
+                {"name": name, "present": present, "detail": detail}
+                for name, present, detail in rows
+            ],
+        }
+
+    @app.post("/api/models/download")
+    async def models_download(req: ModelDownloadRequest) -> dict[str, Any]:
+        from assistant.downloader import ALL_TARGETS, DownloadError, download_target
+
+        target_cfg = state.cfg
+        if req.models_dir is not None:
+            try:
+                target_cfg = merge_settings(state.cfg, {"models_dir": req.models_dir})
+            except ConfigError as e:
+                raise HTTPException(status_code=422, detail=str(e)) from e
+
+        requested = [t.strip().lower() for t in req.targets if t.strip()]
+        if not requested:
+            requested = ["vad", target_cfg.tts.engine, target_cfg.stt.engine]
+        deduped: list[str] = []
+        for item in requested:
+            if item not in ALL_TARGETS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Unknown model target: {item!r} (choose from {', '.join(ALL_TARGETS)})",
+                )
+            if item not in deduped:
+                deduped.append(item)
+
+        def _run_download() -> dict[str, Any]:
+            if not state.download_lock.acquire(blocking=False):
+                raise RuntimeError("A model download is already in progress.")
+            messages: list[str] = []
+            try:
+                for name in deduped:
+                    messages.extend(
+                        download_target(
+                            name,  # type: ignore[arg-type]
+                            target_cfg,
+                            force=req.force,
+                            log_fn=lambda _line: None,
+                        )
+                    )
+            finally:
+                state.download_lock.release()
+
+            # Persist updated models_dir if the caller passed one, then reload TTS/runtime.
+            active_cfg = target_cfg
+            if req.models_dir is not None and target_cfg.models_dir != state.cfg.models_dir:
+                save_settings(target_cfg, state.config_path)
+            new_ctrl = state.reload(active_cfg)
+            return {
+                "ok": True,
+                "targets": deduped,
+                "models_dir": str(active_cfg.models_dir.expanduser()),
+                "messages": messages,
+                "muted": new_ctrl.muted,
+                "has_speaker": new_ctrl.has_speaker,
+                "tts_problem": new_ctrl.tts_problem,
+            }
+
+        try:
+            return await asyncio.to_thread(_run_download)
+        except RuntimeError as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+        except DownloadError as e:
+            raise HTTPException(status_code=502, detail=str(e)) from e
+
+    @app.post("/api/system/pick-directory")
+    async def pick_directory(req: DirectoryPickRequest | None = None) -> dict[str, Any]:
+        initial = req.initial_dir if req is not None else str(state.cfg.models_dir)
+        return await asyncio.to_thread(_pick_directory_native, initial)
 
     @app.get("/api/llm/models")
     async def llm_models(
@@ -687,9 +913,17 @@ def create_app(
 
     @app.post("/api/mute")
     async def mute(req: MuteRequest) -> dict[str, Any]:
+        if not req.muted and not state.controller.has_speaker:
+            reason = state.controller.tts_problem or "TTS model not found. Configure Models Directory in Settings."
+            await state.hub.broadcast({"type": "error", "text": f"Cannot unmute — {reason}"})
+            return {"muted": True, "has_speaker": False, "tts_problem": reason}
         state.controller.set_muted(req.muted)
         await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
-        return {"muted": state.controller.muted}
+        return {
+            "muted": state.controller.muted,
+            "has_speaker": state.controller.has_speaker,
+            "tts_problem": state.controller.tts_problem,
+        }
 
     @app.post("/api/stop")
     async def stop_speaking() -> dict[str, Any]:
@@ -792,8 +1026,17 @@ def create_app(
                             asyncio.to_thread(state.controller.handle_text, text, speak=speak)
                         )
                 elif kind == "mute":
-                    state.controller.set_muted(bool(msg.get("muted", False)))
-                    await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
+                    want_muted = bool(msg.get("muted", False))
+                    if not want_muted and not state.controller.has_speaker:
+                        reason = (
+                            state.controller.tts_problem
+                            or "TTS model not found. Configure Models Directory in Settings."
+                        )
+                        await websocket.send_json({"type": "error", "text": f"Cannot unmute — {reason}"})
+                        await websocket.send_json({"type": "mute", "muted": True})
+                    else:
+                        state.controller.set_muted(want_muted)
+                        await state.hub.broadcast({"type": "mute", "muted": state.controller.muted})
                 elif kind == "stop":
                     state.controller.stop_speaking()
                 elif kind == "cancel":

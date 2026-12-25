@@ -213,16 +213,26 @@ def _check_intent_cnn(cfg: Settings) -> CheckResult:
 
 
 def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
-    results: list[CheckResult] = [_check_intent_cnn(cfg)]
+    resolved = cfg.with_resolved_model_paths()
+    models_root = resolved.models_dir
+    results: list[CheckResult] = [
+        CheckResult(
+            "Models",
+            "Models Dir",
+            "ok",
+            str(models_root) if models_root.is_dir() else f"{models_root} (not created yet)",
+        ),
+        _check_intent_cnn(resolved),
+    ]
 
-    vad_path = cfg.vad.path.expanduser()
+    vad_path = resolved.vad.path.expanduser()
     if vad_path.is_file():
         results.append(CheckResult("Models", "Silero VAD", "ok", str(vad_path)))
     else:
         results.append(CheckResult("Models", "Silero VAD", "fail", f"missing: {vad_path}"))
 
-    results.append(_check_tts(cfg, probes))
-    results.append(_check_stt(cfg, probes))
+    results.append(_check_tts(resolved, probes))
+    results.append(_check_stt(resolved, probes))
 
     if probes.has_module("openwakeword"):
         results.append(
@@ -230,7 +240,7 @@ def _check_models(cfg: Settings, probes: Probes) -> list[CheckResult]:
                 "Models",
                 "Wake word",
                 "ok",
-                f"phrase={cfg.wake.phrase}, threshold={cfg.wake.threshold}",
+                f"phrase={resolved.wake.phrase}, threshold={resolved.wake.threshold}",
             )
         )
     else:
