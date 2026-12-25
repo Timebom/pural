@@ -170,10 +170,10 @@ bun run --cwd ui check && bun run --cwd ui build
 # macOS / Windows: only Rust + Bun required.
 bun install --cwd ui
 bun run --cwd ui tauri dev        # launches desktop window + auto-starts Pural backend
-bun run --cwd ui tauri build      # builds native .deb/.AppImage/.dmg/.msi/.exe installer
+bun run --cwd ui tauri build      # builds native .deb/.rpm/.dmg/.msi/.exe installer
 
 # Build all-in-one native desktop installers (embeds PyInstaller backend inside Tauri v2):
-# Linux / macOS -> dist/desktop/*.deb, *.AppImage, *.dmg (+ .sha256)
+# Linux / macOS -> dist/desktop/*.deb, *.rpm, *.dmg (+ .sha256)
 ./scripts/package_desktop.sh
 # Windows (PowerShell) -> dist\desktop\*.exe, *.msi (+ .sha256)
 .\scripts\package_desktop.ps1

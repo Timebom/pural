@@ -19,12 +19,21 @@ if [ ! -f "dist/pural/pural" ]; then
 fi
 
 # 2. Build native Tauri v2 desktop installers with dist/pural embedded as a resource
+# On Linux, target deb and rpm only (skip AppImage, whose linuxdeploy ELF scanner
+# conflicts with self-contained PyInstaller *.libs shared libraries).
+BUNDLE_ROOT="ui/src-tauri/target/release/bundle"
+rm -rf "$BUNDLE_ROOT"
+
+TAURI_ARGS=(--config src-tauri/tauri.bundle.json)
+if [ "$OS_NAME" = "linux" ]; then
+    TAURI_ARGS+=(--bundles deb,rpm)
+fi
+
 echo "==> Building native Tauri v2 desktop bundle (embedding dist/pural)..."
-bun run --cwd ui tauri build --config src-tauri/tauri.bundle.json
+bun run --cwd ui tauri build "${TAURI_ARGS[@]}"
 
 # 3. Collect installers into dist/desktop/ with SHA-256 checksums
 OUT_DIR="dist/desktop"
-BUNDLE_ROOT="ui/src-tauri/target/release/bundle"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
@@ -38,7 +47,7 @@ while IFS= read -r -d '' artifact; do
         (cd "$OUT_DIR" && shasum -a 256 "$base" > "${base}.sha256")
     fi
     FOUND=$((FOUND + 1))
-done < <(find "$BUNDLE_ROOT" -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.AppImage" -o -name "*.dmg" \) -print0)
+done < <(find "$BUNDLE_ROOT" -type f \( -name "*.deb" -o -name "*.rpm" -o -name "*.dmg" \) -print0)
 
 if [ "$FOUND" -eq 0 ]; then
     echo "WARNING: no installer files found under ${BUNDLE_ROOT}" >&2
