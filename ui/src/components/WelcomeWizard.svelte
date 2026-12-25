@@ -22,63 +22,60 @@
 	const DEFAULT_TOGGLE_SHORTCUT = 'Control+Shift+Space';
 
 	const STEPS = [
-		{ id: 0, short: 'WELCOME', title: 'Welcome to Pural' },
-		{ id: 1, short: 'MODELS', title: 'Voice Models & Preview' },
-		{ id: 2, short: 'TOOLS', title: 'Tools & Privacy' },
-		{ id: 3, short: 'HOTKEYS', title: 'Hotkeys & Desktop' },
-		{ id: 4, short: 'START', title: 'Ready to Launch' },
+		{ id: 0, short: 'WELCOME' },
+		{ id: 1, short: 'MODELS' },
+		{ id: 2, short: 'TOOLS' },
+		{ id: 3, short: 'HOTKEYS' },
+		{ id: 4, short: 'START' },
 	] as const;
 
 	interface TtsOption {
 		id: TTSEngineKind;
 		label: string;
-		voiceNote: string;
 		sizeMb: number;
 		sizeLabel: string;
 		blurb: string;
+		recommended?: boolean;
 	}
 
 	interface SttOption {
 		id: STTEngineKind;
 		label: string;
-		modelNote: string;
 		sizeMb: number;
 		sizeLabel: string;
 		blurb: string;
+		recommended?: boolean;
 	}
 
 	const TTS_OPTIONS: TtsOption[] = [
 		{
+			id: 'kokoro',
+			label: 'KOKORO',
+			sizeMb: 338,
+			sizeLabel: '~338 MB',
+			blurb: 'Natural neural voice',
+			recommended: true,
+		},
+		{
 			id: 'piper',
 			label: 'PIPER',
-			voiceNote: 'en_GB-alba-medium',
 			sizeMb: 61,
 			sizeLabel: '~61 MB',
-			blurb: 'Ultra-fast & smallest footprint — great for low-RAM machines.',
+			blurb: 'Fastest & lightest',
 		},
 		{
 			id: 'phonon',
-			label: 'PHONON 31M',
-			voiceNote: 'Zoey (q8)',
+			label: 'PHONON',
 			sizeMb: 65,
 			sizeLabel: '~65 MB',
-			blurb: 'Expressive lightweight neural voice via Hugging Face Hub.',
-		},
-		{
-			id: 'kokoro',
-			label: 'KOKORO 82M',
-			voiceNote: 'af_heart',
-			sizeMb: 338,
-			sizeLabel: '~338 MB',
-			blurb: 'Natural 82M neural voice with rich US & UK speaker options.',
+			blurb: 'Compact expressive voice',
 		},
 		{
 			id: 'supertonic',
-			label: 'SUPERTONIC 3',
-			voiceNote: 'F1',
+			label: 'SUPERTONIC',
 			sizeMb: 383,
 			sizeLabel: '~383 MB',
-			blurb: 'Crisp studio-grade multi-speaker voice (F1–F5, M1–M5).',
+			blurb: 'Studio multi-speaker',
 		},
 	];
 
@@ -86,46 +83,45 @@
 		{
 			id: 'whisper',
 			label: 'WHISPER',
-			modelNote: 'base.en',
 			sizeMb: 142,
 			sizeLabel: '~142 MB',
-			blurb: 'High-accuracy English speech recognition (faster-whisper).',
+			blurb: 'High-accuracy English ASR',
+			recommended: true,
 		},
 		{
 			id: 'moonshine',
 			label: 'MOONSHINE',
-			modelNote: 'base',
 			sizeMb: 137,
 			sizeLabel: '~137 MB',
-			blurb: 'Fast, lightweight edge speech recognition (moonshine-voice).',
+			blurb: 'Fast lightweight edge ASR',
 		},
 	];
 
-	const OFFLINE_TOOLS: { name: string; example: string; note?: string }[] = [
+	const OFFLINE_TOOLS: { name: string; example: string }[] = [
 		{ name: 'Time & Date', example: 'what time is it' },
-		{ name: 'Live Timers', example: 'set a timer for 5 minutes' },
+		{ name: 'Timers', example: 'set a timer for 5 minutes' },
 		{ name: 'Reminders', example: 'remind me to stretch at 6pm' },
-		{ name: 'Volume & Mute', example: 'set volume to 60%' },
-		{ name: 'Music Control', example: "what's playing / pause music" },
-		{ name: 'System Status', example: 'how is my battery and cpu' },
-		{ name: 'Calendar (.ics)', example: "what's on my calendar today" },
+		{ name: 'Volume', example: 'set volume to 60%' },
+		{ name: 'Music', example: "what's playing" },
+		{ name: 'System', example: 'system status' },
+		{ name: 'Calendar', example: "what's on my calendar today" },
 		{ name: 'Open Apps', example: 'open firefox' },
-		{ name: 'Power Control', example: 'put computer to sleep', note: 'confirmation required' },
+		{ name: 'Power', example: 'put computer to sleep' },
 	];
 
-	const ONLINE_TOOLS: { name: string; example: string; provider: string }[] = [
-		{ name: 'Weather Card', example: "what's the weather in Tokyo", provider: 'Open-Meteo (no key)' },
-		{ name: 'Dictionary Card', example: 'define serendipity', provider: 'dictionaryapi.dev' },
-		{ name: 'Web Search', example: 'search python 3.13 features', provider: 'DuckDuckGo (private)' },
+	const ONLINE_TOOLS: { name: string; example: string }[] = [
+		{ name: 'Weather', example: 'weather in Tokyo' },
+		{ name: 'Dictionary', example: 'define serendipity' },
+		{ name: 'Web Search', example: 'search python 3.13' },
 	];
 
 	const TRY_EXAMPLES: { label: string; command: string; online?: boolean }[] = [
-		{ label: 'SYSTEM STATUS', command: 'system status' },
-		{ label: 'LIVE TIMER', command: 'set a timer for 2 minutes' },
-		{ label: 'TIME', command: 'what time is it' },
-		{ label: 'WEATHER CARD', command: 'what is the weather in Tokyo', online: true },
+		{ label: 'SYSTEM', command: 'system status' },
+		{ label: 'TIMER', command: 'set a timer for 2 minutes' },
+		{ label: 'WEATHER', command: 'weather in Tokyo', online: true },
 		{ label: 'DICTIONARY', command: 'define serendipity', online: true },
-		{ label: 'WEB SEARCH', command: 'search retro 1980s computers', online: true },
+		{ label: 'SEARCH', command: 'search retro 1980s computers', online: true },
+		{ label: 'TIME', command: 'what time is it' },
 	];
 
 	let step = $state(0);
@@ -133,16 +129,14 @@
 	let finishing = $state(false);
 	let wizardError = $state<string | null>(null);
 
-	// Editable wizard selections synced with backend config
 	let modelsDir = $state('');
 	let defaultModelsDir = $state('');
-	let ttsEngine = $state<TTSEngineKind>('piper');
+	let ttsEngine = $state<TTSEngineKind>('kokoro');
 	let sttEngine = $state<STTEngineKind>('whisper');
 	let onlineEnabled = $state(true);
 	let toggleShortcut = $state(DEFAULT_TOGGLE_SHORTCUT);
 	let recordingShortcut = $state(false);
 
-	// Model status, preview audio & download state
 	let modelTargets = $state<ModelTargetStatus[]>([]);
 	let pickingDir = $state(false);
 	let downloading = $state(false);
@@ -252,10 +246,10 @@
 			const res = await postDownloadModels(targets, modelsDir.trim());
 			modelsDir = res.models_dir;
 			downloadStatus = res.has_speaker
-				? `Downloaded to ${res.models_dir} — voice is ready!`
+				? 'Models ready — voice enabled!'
 				: res.tts_problem
-					? `Downloaded models, but TTS note: ${res.tts_problem}`
-					: `Models ready in ${res.models_dir}`;
+					? `Downloaded (TTS note: ${res.tts_problem})`
+					: 'Models ready!';
 			await refreshModelStatus(res.models_dir);
 		} catch (e) {
 			wizardError = e instanceof Error ? e.message : String(e);
@@ -345,13 +339,13 @@
 	aria-label="Pural First-Run Welcome Guide"
 	class="border-retro-border bg-card mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-hidden rounded-xl border-2 shadow-[6px_6px_0_var(--shadow-color)]"
 >
-	<!-- Top Step Progress Bar -->
-	<div class="border-retro-border bg-secondary flex shrink-0 items-center justify-between gap-2 border-b-2 px-3 py-2.5 sm:px-4">
-		<div class="flex min-w-0 items-center gap-1.5 overflow-x-auto">
+	<!-- Top Step Bar -->
+	<div class="border-retro-border bg-secondary flex shrink-0 items-center justify-between gap-2 border-b-2 px-4 py-3">
+		<div class="flex min-w-0 items-center gap-2 overflow-x-auto">
 			{#each STEPS as s}
 				<button
 					type="button"
-					class={`retro-btn-sm shrink-0 whitespace-nowrap px-2 py-1 text-[10px] ${
+					class={`retro-btn-sm shrink-0 whitespace-nowrap px-2.5 py-1 text-xs ${
 						step === s.id
 							? 'bg-retro-purple/45'
 							: step > s.id
@@ -370,31 +364,27 @@
 
 		<button
 			type="button"
-			class="retro-btn-sm shrink-0 text-[10px]"
+			class="retro-btn-sm shrink-0 px-2.5 py-1 text-xs"
 			disabled={finishing}
 			onclick={() => void finishOnboarding()}
-			title="Skip setup and go straight to Pural"
 		>
 			SKIP
 		</button>
 	</div>
 
-	<!-- Main Page Body -->
-	<div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">
+	<!-- Page Body -->
+	<div class="min-h-0 flex-1 overflow-y-auto px-6 py-6 sm:px-8 sm:py-7">
 		{#if loading}
-			<div class="py-12 text-center text-sm text-text-muted">Preparing setup guide...</div>
+			<div class="py-14 text-center text-base text-text-muted">Loading...</div>
 		{:else if step === 0}
-			<!-- PAGE 1: WELCOME & GETTING STARTED -->
-			<div class="space-y-5">
+			<!-- PAGE 1: WELCOME -->
+			<div class="space-y-6">
 				<div class="flex flex-wrap items-center justify-between gap-3">
-					<div>
-						<span class="retro-badge bg-retro-purple/35 text-[10px]">FIRST-TIME SETUP · 1 / 5</span>
-						<h1 class="mt-2 text-2xl font-bold tracking-wider sm:text-3xl">Welcome to Pural</h1>
-					</div>
-					<div class="flex items-center gap-1.5">
+					<h1 class="text-3xl font-bold tracking-wider">Welcome to Pural</h1>
+					<div class="flex items-center gap-2">
 						<button
 							type="button"
-							class={`retro-btn-sm text-[11px] ${assistantStore.theme === 'light' ? 'bg-retro-purple/45' : ''}`}
+							class={`retro-btn-sm px-3 py-1 text-xs ${assistantStore.theme === 'light' ? 'bg-retro-purple/45' : ''}`}
 							onclick={() => {
 								if (assistantStore.theme !== 'light') assistantStore.toggleTheme();
 							}}
@@ -403,7 +393,7 @@
 						</button>
 						<button
 							type="button"
-							class={`retro-btn-sm text-[11px] ${assistantStore.theme === 'dark' ? 'bg-retro-purple/45' : ''}`}
+							class={`retro-btn-sm px-3 py-1 text-xs ${assistantStore.theme === 'dark' ? 'bg-retro-purple/45' : ''}`}
 							onclick={() => {
 								if (assistantStore.theme !== 'dark') assistantStore.toggleTheme();
 							}}
@@ -413,67 +403,49 @@
 					</div>
 				</div>
 
-				<p class="text-sm leading-relaxed text-text-main">
-					Pural is a <strong>local-first, privacy-preserving desktop voice assistant</strong>. It runs
-					offline on your machine by default — no cloud accounts, no API keys, and zero telemetry.
+				<p class="text-base leading-relaxed text-text-main">
+					Your local-first desktop voice assistant. Runs privately on your machine — no accounts,
+					no API keys, no cloud lock-in.
 				</p>
 
-				<!-- 3-Tier Architecture -->
-				<div class="border-retro-border bg-secondary/45 space-y-2.5 rounded-xl border-2 p-4">
-					<span class="block text-xs font-bold uppercase text-text-main">
-						How Pural Understands Commands
-					</span>
-					<div class="grid gap-2.5 sm:grid-cols-3">
-						<div class="border-retro-border/70 bg-card rounded-lg border p-2.5 text-xs">
-							<span class="retro-badge bg-retro-green/35 text-[10px]">1. RULES</span>
-							<p class="mt-1.5 font-bold text-text-main">Instant Match</p>
-							<p class="mt-0.5 text-[11px] text-text-muted">
-								Exact commands &amp; safety-critical power controls run in 0 ms.
-							</p>
-						</div>
-						<div class="border-retro-border/70 bg-card rounded-lg border p-2.5 text-xs">
-							<span class="retro-badge bg-retro-purple/35 text-[10px]">2. TINY CNN</span>
-							<p class="mt-1.5 font-bold text-text-main">&lt;1 MB Offline</p>
-							<p class="mt-0.5 text-[11px] text-text-muted">
-								Pure-NumPy intent model catches natural phrasing in ~0.25 ms.
-							</p>
-						</div>
-						<div class="border-retro-border/70 bg-card rounded-lg border p-2.5 text-xs">
-							<span class="retro-badge bg-retro-blue/35 text-[10px]">3. LOCAL LLM</span>
-							<p class="mt-1.5 font-bold text-text-main">Optional Fallback</p>
-							<p class="mt-0.5 text-[11px] text-text-muted">
-								Hook up Ollama or LM Studio on localhost when you want full chat.
-							</p>
-						</div>
+				<div class="grid gap-3.5 sm:grid-cols-3">
+					<div class="border-retro-border bg-secondary/45 rounded-xl border-2 p-4">
+						<span class="retro-badge bg-retro-green/35 text-xs">1. RULES</span>
+						<p class="mt-2.5 text-sm font-bold text-text-main">Instant Commands</p>
+						<p class="mt-1 text-xs text-text-muted">Zero-latency local matching</p>
+					</div>
+					<div class="border-retro-border bg-secondary/45 rounded-xl border-2 p-4">
+						<span class="retro-badge bg-retro-purple/35 text-xs">2. TINY CNN</span>
+						<p class="mt-2.5 text-sm font-bold text-text-main">Offline Intents</p>
+						<p class="mt-1 text-xs text-text-muted">&lt;1 MB natural phrasing</p>
+					</div>
+					<div class="border-retro-border bg-secondary/45 rounded-xl border-2 p-4">
+						<span class="retro-badge bg-retro-blue/35 text-xs">3. LOCAL LLM</span>
+						<p class="mt-2.5 text-sm font-bold text-text-main">Optional AI</p>
+						<p class="mt-1 text-xs text-text-muted">Ollama &amp; LM Studio</p>
 					</div>
 				</div>
-
-				<p class="text-xs text-text-muted">
-					This quick 5-step guide helps you audition and download a voice, choose your privacy level,
-					and check your desktop hotkeys. Everything can be changed later in Settings.
-				</p>
 			</div>
 		{:else if step === 1}
-			<!-- PAGE 2: MODEL SELECTION, VOICE TESTER & DOWNLOAD -->
-			<div class="space-y-4">
-				<div class="border-retro-border border-b-2 pb-2">
-					<span class="retro-badge bg-retro-purple/35 text-[10px]">MODELS &amp; VOICE · 2 / 5</span>
-					<h2 class="mt-1.5 text-lg font-bold tracking-wide">Pick &amp; Test Your Voice Models</h2>
-					<p class="text-xs text-text-muted">
-						Click <strong>TEST</strong> to hear each voice before downloading. Models are saved in your chosen folder.
+			<!-- PAGE 2: MODELS & VOICE TESTER -->
+			<div class="space-y-6">
+				<div>
+					<h2 class="text-xl font-bold tracking-wide">Choose Voice Models</h2>
+					<p class="mt-1 text-sm text-text-muted">
+						Preview each voice with <strong>TEST</strong>, then download your picks.
 					</p>
 				</div>
 
-				<!-- Models Directory -->
-				<div class="border-retro-border bg-secondary/45 space-y-2 rounded-xl border-2 p-3">
+				<!-- Models Folder -->
+				<div class="space-y-2">
 					<div class="flex items-center justify-between gap-2">
-						<label class="text-xs font-bold uppercase text-text-main" for="welcome-models-dir">
-							Models Directory
+						<label class="text-xs font-bold uppercase text-text-sub" for="welcome-models-dir">
+							Models Folder
 						</label>
 						{#if defaultModelsDir && modelsDir.trim() !== defaultModelsDir}
 							<button
 								type="button"
-								class="retro-btn-sm text-[10px]"
+								class="retro-btn-sm text-xs"
 								onclick={() => {
 									modelsDir = defaultModelsDir;
 									void refreshModelStatus(defaultModelsDir);
@@ -483,17 +455,17 @@
 							</button>
 						{/if}
 					</div>
-					<div class="flex flex-wrap gap-2">
+					<div class="flex gap-2">
 						<input
 							id="welcome-models-dir"
 							type="text"
-							class="retro-input min-w-0 flex-1 text-xs"
+							class="retro-input min-w-0 flex-1 text-sm"
 							bind:value={modelsDir}
 							placeholder={defaultModelsDir || '~/.assistant/models'}
 						/>
 						<button
 							type="button"
-							class="retro-btn-sm shrink-0 text-[11px]"
+							class="retro-btn-sm shrink-0 px-3 text-xs"
 							disabled={pickingDir}
 							onclick={browseModelsDir}
 						>
@@ -502,17 +474,17 @@
 					</div>
 				</div>
 
-				<!-- Text-to-Speech Cards with Audio Tester -->
-				<div class="space-y-2">
+				<!-- TTS Voices -->
+				<div class="space-y-2.5">
 					<span class="block text-xs font-bold uppercase text-text-sub">
-						Speech Output Engine (TTS)
+						Text-to-Speech (TTS)
 					</span>
-					<div class="grid gap-2.5 sm:grid-cols-2">
+					<div class="grid gap-3.5 sm:grid-cols-2">
 						{#each TTS_OPTIONS as opt}
 							<div
 								role="button"
 								tabindex="0"
-								class={`border-retro-border cursor-pointer rounded-xl border-2 p-3 text-left transition-colors ${
+								class={`border-retro-border cursor-pointer rounded-xl border-2 p-4 text-left transition-colors ${
 									ttsEngine === opt.id
 										? 'bg-retro-purple/25 shadow-[3px_3px_0_var(--shadow-color)]'
 										: 'bg-secondary/35 hover:bg-secondary/65'
@@ -525,25 +497,27 @@
 									}
 								}}
 							>
-								<div class="flex items-start justify-between gap-2">
-									<div>
-										<span class="text-xs font-bold text-text-main">{opt.label}</span>
-										<span class="ml-1.5 text-[10px] text-text-muted">{opt.voiceNote}</span>
+								<div class="flex items-center justify-between gap-2">
+									<div class="flex flex-wrap items-center gap-1.5">
+										<span class="text-sm font-bold text-text-main">{opt.label}</span>
+										{#if opt.recommended}
+											<span class="retro-badge bg-retro-green/40 text-[10px]">RECOMMENDED</span>
+										{/if}
 									</div>
-									<span class="retro-badge bg-card shrink-0 text-[10px]">{opt.sizeLabel}</span>
+									<span class="retro-badge bg-card shrink-0 text-xs">{opt.sizeLabel}</span>
 								</div>
-								<p class="mt-1 text-[11px] leading-snug text-text-muted">{opt.blurb}</p>
-								<div class="mt-2.5 flex items-center justify-between gap-2">
+								<p class="mt-1.5 text-xs text-text-muted">{opt.blurb}</p>
+								<div class="mt-3 flex items-center justify-between gap-2">
 									<span
-										class={`retro-badge text-[10px] ${
+										class={`retro-badge text-[11px] ${
 											presentMap[opt.id] ? 'bg-retro-green/35' : 'bg-secondary'
 										}`}
 									>
-										{presentMap[opt.id] ? 'READY' : 'NOT DOWNLOADED'}
+										{presentMap[opt.id] ? 'READY' : 'NOT CACHED'}
 									</span>
 									<button
 										type="button"
-										class="retro-btn-sm bg-retro-blue/35 px-2.5 py-0.5 text-[10px]"
+										class="retro-btn-sm bg-retro-blue/35 px-3 py-1 text-xs"
 										disabled={previewingEngine !== null}
 										onclick={(e) => void playPreview(opt.id, e)}
 									>
@@ -558,16 +532,16 @@
 					{/if}
 				</div>
 
-				<!-- Speech-to-Text Cards -->
-				<div class="space-y-2">
+				<!-- STT Engines -->
+				<div class="space-y-2.5">
 					<span class="block text-xs font-bold uppercase text-text-sub">
-						Speech Recognition (STT) + Silero VAD (~2.3 MB)
+						Speech-to-Text (STT)
 					</span>
-					<div class="grid gap-2.5 sm:grid-cols-2">
+					<div class="grid gap-3.5 sm:grid-cols-2">
 						{#each STT_OPTIONS as opt}
 							<button
 								type="button"
-								class={`border-retro-border cursor-pointer rounded-xl border-2 p-3 text-left transition-colors ${
+								class={`border-retro-border cursor-pointer rounded-xl border-2 p-4 text-left transition-colors ${
 									sttEngine === opt.id
 										? 'bg-retro-purple/25 shadow-[3px_3px_0_var(--shadow-color)]'
 										: 'bg-secondary/35 hover:bg-secondary/65'
@@ -575,157 +549,127 @@
 								onclick={() => (sttEngine = opt.id)}
 							>
 								<div class="flex items-center justify-between gap-2">
-									<div>
-										<span class="text-xs font-bold text-text-main">{opt.label}</span>
-										<span class="ml-1.5 text-[10px] text-text-muted">{opt.modelNote}</span>
+									<div class="flex flex-wrap items-center gap-1.5">
+										<span class="text-sm font-bold text-text-main">{opt.label}</span>
+										{#if opt.recommended}
+											<span class="retro-badge bg-retro-green/40 text-[10px]">RECOMMENDED</span>
+										{/if}
 									</div>
-									<span class="retro-badge bg-card text-[10px]">{opt.sizeLabel}</span>
+									<span class="retro-badge bg-card shrink-0 text-xs">{opt.sizeLabel}</span>
 								</div>
-								<p class="mt-1 text-[11px] text-text-muted">{opt.blurb}</p>
+								<p class="mt-1.5 text-xs text-text-muted">{opt.blurb}</p>
 								<span
-									class={`retro-badge mt-2 inline-block text-[10px] ${
+									class={`retro-badge mt-3 inline-block text-[11px] ${
 										presentMap[opt.id] ? 'bg-retro-green/35' : 'bg-secondary'
 									}`}
 								>
-									{presentMap[opt.id] ? 'READY' : 'NOT DOWNLOADED'}
+									{presentMap[opt.id] ? 'READY' : 'NOT CACHED'}
 								</span>
 							</button>
 						{/each}
 					</div>
 				</div>
 
-				<!-- Download Action Bar -->
-				<div class="border-retro-border bg-secondary/50 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-3">
-					<div class="text-xs">
+				<!-- Download Bar -->
+				<div class="border-retro-border bg-secondary/50 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-4">
+					<div class="text-sm">
 						{#if allSelectedCached}
-							<span class="font-bold text-text-main">All selected models are already cached!</span>
+							<span class="font-bold text-text-main">Selected models ready</span>
 						{:else}
-							<span class="font-bold text-text-main">
-								Estimated download: ~{estimatedDownloadMb} MB
-							</span>
-							<span class="block text-[11px] text-text-muted">
-								Includes VAD + {ttsEngine} + {sttEngine} (or skip and download later in MODELS)
-							</span>
+							<span class="font-bold text-text-main">Download size: ~{estimatedDownloadMb} MB</span>
+							<span class="block text-xs text-text-muted">VAD (~2.3 MB) + {ttsEngine} + {sttEngine}</span>
 						{/if}
 					</div>
 					<button
 						type="button"
-						class="retro-btn-sm bg-retro-green/45 hover:bg-retro-green/60 shrink-0 px-3.5 py-1.5 text-xs"
+						class="retro-btn-sm bg-retro-green/45 hover:bg-retro-green/60 shrink-0 px-4 py-2 text-xs"
 						disabled={downloading}
 						onclick={() => void downloadSelected()}
 					>
 						{downloading
 							? 'DOWNLOADING...'
 							: allSelectedCached
-								? 'VERIFY / RE-SYNC'
+								? 'RE-SYNC'
 								: 'DOWNLOAD SELECTED'}
 					</button>
 				</div>
 
 				{#if downloadStatus}
-					<p class="text-xs font-bold text-text-main">[OK] {downloadStatus}</p>
+					<p class="text-sm font-bold text-text-main">[OK] {downloadStatus}</p>
 				{/if}
 			</div>
 		{:else if step === 2}
 			<!-- PAGE 3: TOOLS & PRIVACY -->
-			<div class="space-y-4">
-				<div class="border-retro-border flex flex-wrap items-center justify-between gap-2 border-b-2 pb-2.5">
-					<div>
-						<span class="retro-badge bg-retro-purple/35 text-[10px]">TOOLS &amp; PRIVACY · 3 / 5</span>
-						<h2 class="mt-1.5 text-lg font-bold tracking-wide">Offline &amp; Online Tools</h2>
-					</div>
+			<div class="space-y-6">
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<h2 class="text-xl font-bold tracking-wide">Tools &amp; Privacy</h2>
 					<label
-						class={`retro-btn-sm flex items-center gap-2 ${onlineEnabled ? 'bg-retro-green/40' : 'bg-retro-yellow/40'}`}
+						class={`retro-btn-sm flex items-center gap-2 px-3 py-1.5 text-xs ${onlineEnabled ? 'bg-retro-green/40' : 'bg-retro-yellow/40'}`}
 					>
 						<input type="checkbox" bind:checked={onlineEnabled} />
-						<span>{onlineEnabled ? 'ONLINE TOOLS: ON' : 'OFFLINE ONLY'}</span>
+						<span>{onlineEnabled ? 'ONLINE: ON' : 'OFFLINE ONLY'}</span>
 					</label>
 				</div>
 
-				<!-- Local Offline Tools -->
-				<div class="space-y-2">
-					<div class="flex items-center gap-2">
-						<span class="retro-badge bg-retro-green/35 text-[10px]">100% OFFLINE</span>
-						<span class="text-xs font-bold uppercase text-text-main">
-							Local Tools (Never Leave Your Device)
-						</span>
-					</div>
-					<div class="grid gap-2 sm:grid-cols-2">
+				<!-- Offline -->
+				<div class="space-y-3">
+					<span class="retro-badge bg-retro-green/35 text-xs">100% OFFLINE</span>
+					<div class="grid gap-3 sm:grid-cols-2">
 						{#each OFFLINE_TOOLS as tool}
-							<div class="border-retro-border/70 bg-secondary/40 rounded-lg border px-3 py-2 text-xs">
-								<div class="flex items-center justify-between gap-1">
-									<span class="font-bold text-text-main">{tool.name}</span>
-									{#if tool.note}
-										<span class="text-[10px] text-text-muted">({tool.note})</span>
-									{/if}
-								</div>
-								<p class="mt-0.5 text-[11px] text-text-muted">"{tool.example}"</p>
+							<div class="border-retro-border/70 bg-secondary/40 rounded-xl border-2 px-3.5 py-2.5">
+								<span class="block text-sm font-bold text-text-main">{tool.name}</span>
+								<span class="mt-0.5 block text-xs text-text-muted">"{tool.example}"</span>
 							</div>
 						{/each}
 					</div>
 				</div>
 
-				<!-- Optional Online Tools -->
-				<div class={`space-y-2 ${onlineEnabled ? '' : 'opacity-60'}`}>
-					<div class="flex flex-wrap items-center gap-2">
-						<span class="retro-badge bg-retro-blue/35 text-[10px]">OPTIONAL ONLINE</span>
-						<span class="text-xs font-bold uppercase text-text-main">
-							Web-Backed Tools (Zero API Keys)
-						</span>
+				<!-- Online -->
+				<div class={`space-y-3 ${onlineEnabled ? '' : 'opacity-55'}`}>
+					<div class="flex items-center gap-2">
+						<span class="retro-badge bg-retro-blue/35 text-xs">ONLINE (OPTIONAL)</span>
 						{#if !onlineEnabled}
-							<span class="retro-badge bg-retro-yellow/35 text-[10px]">DISABLED</span>
+							<span class="retro-badge bg-retro-yellow/35 text-xs">OFF</span>
 						{/if}
 					</div>
-					<div class="grid gap-2 sm:grid-cols-3">
+					<div class="grid gap-3 sm:grid-cols-3">
 						{#each ONLINE_TOOLS as tool}
-							<div class="border-retro-border/70 bg-secondary/40 rounded-lg border px-3 py-2 text-xs">
-								<span class="block font-bold text-text-main">{tool.name}</span>
-								<p class="mt-0.5 text-[11px] text-text-muted">"{tool.example}"</p>
-								<span class="mt-1 block text-[10px] text-text-sub">{tool.provider}</span>
+							<div class="border-retro-border/70 bg-secondary/40 rounded-xl border-2 px-3.5 py-2.5">
+								<span class="block text-sm font-bold text-text-main">{tool.name}</span>
+								<span class="mt-0.5 block text-xs text-text-muted">"{tool.example}"</span>
 							</div>
 						{/each}
 					</div>
 				</div>
 			</div>
 		{:else if step === 3}
-			<!-- PAGE 4: HOTKEYS & KEYBINDINGS -->
-			<div class="space-y-4">
-				<div class="border-retro-border border-b-2 pb-2.5">
-					<span class="retro-badge bg-retro-purple/35 text-[10px]">HOTKEYS &amp; DESKTOP · 4 / 5</span>
-					<h2 class="mt-1.5 text-lg font-bold tracking-wide">Hotkeys &amp; Quitting Pural</h2>
-					<p class="text-xs text-text-muted">
-						Pural stays tucked in the background so you can summon it instantly from any app.
-					</p>
-				</div>
+			<!-- PAGE 4: HOTKEYS & QUIT -->
+			<div class="space-y-6">
+				<h2 class="text-xl font-bold tracking-wide">Hotkeys &amp; Controls</h2>
 
 				<!-- Global Toggle Hotkey -->
-				<div class="border-retro-border bg-secondary/50 space-y-2.5 rounded-xl border-2 p-3.5">
-					<div>
-						<label class="block text-xs font-bold uppercase text-text-main" for="welcome-hotkey">
-							Global Show / Hide Hotkey
-						</label>
-						<span class="text-xs text-text-muted">
-							Works across Linux, macOS &amp; Windows · Click RECORD to customize
-						</span>
-					</div>
-					<div class="flex flex-wrap gap-2">
+				<div class="border-retro-border bg-secondary/50 space-y-3 rounded-xl border-2 p-4">
+					<label class="block text-sm font-bold uppercase text-text-main" for="welcome-hotkey">
+						Show / Hide Pural
+					</label>
+					<div class="flex flex-wrap gap-2.5">
 						<input
 							id="welcome-hotkey"
 							type="text"
-							class="retro-input min-w-[180px] flex-1"
+							class="retro-input min-w-[180px] flex-1 text-sm"
 							bind:value={toggleShortcut}
 							placeholder={DEFAULT_TOGGLE_SHORTCUT}
 						/>
 						<button
 							type="button"
-							class={`retro-btn-sm shrink-0 ${recordingShortcut ? 'bg-retro-red/45' : 'bg-retro-purple/40'}`}
+							class={`retro-btn-sm shrink-0 px-3.5 py-1.5 text-xs ${recordingShortcut ? 'bg-retro-red/45' : 'bg-retro-purple/40'}`}
 							onclick={() => (recordingShortcut = !recordingShortcut)}
 						>
 							{recordingShortcut ? 'PRESS KEYS...' : 'RECORD'}
 						</button>
 						<button
 							type="button"
-							class="retro-btn-sm shrink-0"
+							class="retro-btn-sm shrink-0 px-3 py-1.5 text-xs"
 							onclick={() => {
 								recordingShortcut = false;
 								toggleShortcut = DEFAULT_TOGGLE_SHORTCUT;
@@ -736,38 +680,32 @@
 					</div>
 				</div>
 
-				<!-- Built-in Keyboard Shortcuts -->
-				<div class="border-retro-border bg-secondary/35 space-y-2 rounded-xl border-2 p-3.5">
-					<span class="block text-xs font-bold uppercase text-text-main">In-App Shortcuts</span>
-					<div class="space-y-2 text-xs">
-						<div class="flex items-center justify-between gap-2">
-							<span class="text-text-sub">Focus the command bar from anywhere</span>
-							<span class="retro-badge bg-card text-[11px]">/</span>
-						</div>
-						<div class="flex items-center justify-between gap-2">
-							<span class="text-text-sub">Close drawer or interrupt speech</span>
-							<span class="retro-badge bg-card text-[11px]">Esc</span>
-						</div>
-						<div class="flex items-center justify-between gap-2">
-							<span class="text-text-sub">Quit Pural &amp; stop background server</span>
-							<span class="retro-badge bg-card text-[11px]">Ctrl + Q</span>
-						</div>
+				<!-- Shortcuts -->
+				<div class="border-retro-border bg-secondary/35 space-y-3 rounded-xl border-2 p-4 text-sm">
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-text-main">Focus command bar</span>
+						<span class="retro-badge bg-card text-xs">/</span>
+					</div>
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-text-main">Close drawer / stop speaking</span>
+						<span class="retro-badge bg-card text-xs">Esc</span>
+					</div>
+					<div class="flex items-center justify-between gap-2">
+						<span class="text-text-main">Quit Pural completely</span>
+						<span class="retro-badge bg-card text-xs">Ctrl + Q</span>
 					</div>
 				</div>
 
-				<!-- Quitting Pural Card -->
-				<div class="border-retro-border bg-secondary/40 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-3.5">
-					<div class="min-w-0 flex-1 text-xs">
-						<span class="block font-bold uppercase text-text-main">Closing vs. Quitting</span>
-						<p class="mt-0.5 text-[11px] text-text-muted">
-							Closing the window hides Pural in the background so your hotkey stays instant. To exit
-							completely, press <strong>Ctrl+Q</strong>, use the tray menu, or click <strong>QUIT</strong> in the drawer bar.
-						</p>
-					</div>
+				<!-- Quit Option -->
+				<div class="border-retro-border bg-secondary/40 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-4">
+					<p class="min-w-0 flex-1 text-sm text-text-muted">
+						Closing the window hides Pural in the background. Use <strong>Ctrl+Q</strong> or
+						<strong>QUIT</strong> to exit completely.
+					</p>
 					{#if inDesktopApp}
 						<button
 							type="button"
-							class="retro-btn-sm bg-retro-red/40 hover:bg-retro-red/55 shrink-0 px-3 py-1.5 text-xs"
+							class="retro-btn-sm bg-retro-red/40 hover:bg-retro-red/55 shrink-0 px-3.5 py-1.5 text-xs"
 							onclick={() => quitDesktopApp()}
 						>
 							QUIT PURAL
@@ -776,95 +714,75 @@
 				</div>
 			</div>
 		{:else}
-			<!-- PAGE 5: START APPLICATION & EXAMPLES -->
-			<div class="space-y-4">
-				<div class="border-retro-border border-b-2 pb-2.5">
-					<span class="retro-badge bg-retro-green/35 text-[10px]">ALL SET · 5 / 5</span>
-					<h2 class="mt-1.5 text-lg font-bold tracking-wide">Ready to Start Pural!</h2>
-					<p class="text-xs text-text-muted">
-						Click any example below to jump straight in and test it, or hit <strong>START PURAL</strong>.
+			<!-- PAGE 5: START -->
+			<div class="space-y-6">
+				<div>
+					<h2 class="text-2xl font-bold tracking-wide">Ready to Start</h2>
+					<p class="mt-1 text-sm text-text-muted">
+						Pick an example to try right away, or click <strong>START PURAL</strong>.
 					</p>
 				</div>
 
-				<!-- Summary Strip -->
-				<div class="border-retro-border bg-secondary/45 grid gap-2 rounded-xl border-2 p-3 text-xs sm:grid-cols-4">
+				<!-- Summary -->
+				<div class="border-retro-border bg-secondary/45 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 rounded-xl border-2 px-4 py-3.5 text-sm">
 					<div>
-						<span class="block text-[10px] font-bold uppercase text-text-muted">TTS Voice</span>
+						<span class="block text-xs font-bold uppercase text-text-muted">TTS</span>
 						<span class="font-bold uppercase text-text-main">{ttsEngine}</span>
 					</div>
 					<div>
-						<span class="block text-[10px] font-bold uppercase text-text-muted">STT Engine</span>
+						<span class="block text-xs font-bold uppercase text-text-muted">STT</span>
 						<span class="font-bold uppercase text-text-main">{sttEngine}</span>
 					</div>
 					<div>
-						<span class="block text-[10px] font-bold uppercase text-text-muted">Privacy</span>
-						<span class="font-bold text-text-main">{onlineEnabled ? 'Online ON' : 'Offline Only'}</span>
+						<span class="block text-xs font-bold uppercase text-text-muted">Mode</span>
+						<span class="font-bold text-text-main">{onlineEnabled ? 'Online' : 'Offline'}</span>
 					</div>
-					<div>
-						<span class="block text-[10px] font-bold uppercase text-text-muted">Hotkey</span>
-						<span class="font-bold text-text-main">{toggleShortcut || 'Disabled'}</span>
-					</div>
-				</div>
-
-				<!-- Interactive Starter Examples -->
-				<div class="space-y-2">
-					<span class="block text-xs font-bold uppercase text-text-sub">
-						Try a Command Right Away
-					</span>
-					<div class="grid gap-2 sm:grid-cols-2">
-						{#each TRY_EXAMPLES as ex}
-							<button
-								type="button"
-								disabled={finishing || Boolean(ex.online && !onlineEnabled)}
-								class={`border-retro-border rounded-lg border-2 px-3 py-2 text-left text-xs transition-colors ${
-									ex.online && !onlineEnabled
-										? 'bg-secondary/20 cursor-not-allowed opacity-50'
-										: 'bg-secondary/45 hover:bg-retro-purple/25 cursor-pointer'
-								}`}
-								onclick={() => void finishOnboarding(ex.command)}
-							>
-								<div class="flex items-center justify-between gap-2">
-									<span class="retro-badge bg-card text-[9px]">{ex.label}</span>
-									{#if ex.online && !onlineEnabled}
-										<span class="text-[10px] text-text-muted">needs online</span>
-									{:else}
-										<span class="text-[10px] text-text-muted">RUN →</span>
-									{/if}
-								</div>
-								<p class="mt-1 font-bold text-text-main">"{ex.command}"</p>
-							</button>
-						{/each}
+					<div class="min-w-0">
+						<span class="block text-xs font-bold uppercase text-text-muted">Hotkey</span>
+						<span class="font-bold break-all text-text-main">{toggleShortcut || 'Off'}</span>
 					</div>
 				</div>
 
-				<!-- Pro Tips -->
-				<div class="border-retro-border/70 bg-secondary/30 space-y-1 rounded-xl border px-3.5 py-2.5 text-[11px] text-text-muted">
-					<p>
-						<strong class="text-text-main">Want conversational AI?</strong> Connect local
-						<strong>Ollama</strong> or <strong>LM Studio</strong> anytime under <em>AI &amp; INTENT</em>.
-					</p>
-					<p>
-						<strong class="text-text-main">Need this guide again?</strong> Click
-						<em>REPLAY WELCOME GUIDE</em> inside the <em>SETTINGS</em> tab.
-					</p>
+				<!-- Starter Examples -->
+				<div class="grid gap-3 sm:grid-cols-2">
+					{#each TRY_EXAMPLES as ex}
+						<button
+							type="button"
+							disabled={finishing || Boolean(ex.online && !onlineEnabled)}
+							class={`border-retro-border rounded-xl border-2 px-4 py-3 text-left transition-colors ${
+								ex.online && !onlineEnabled
+									? 'bg-secondary/20 cursor-not-allowed opacity-50'
+									: 'bg-secondary/45 hover:bg-retro-purple/25 cursor-pointer'
+							}`}
+							onclick={() => void finishOnboarding(ex.command)}
+						>
+							<div class="flex items-center justify-between gap-2">
+								<span class="retro-badge bg-card text-[11px]">{ex.label}</span>
+								<span class="text-xs text-text-muted">
+									{ex.online && !onlineEnabled ? 'offline' : 'RUN →'}
+								</span>
+							</div>
+							<p class="mt-1.5 text-sm font-bold text-text-main">"{ex.command}"</p>
+						</button>
+					{/each}
 				</div>
 			</div>
 		{/if}
 
 		{#if wizardError}
-			<div class="border-retro-border bg-retro-red/20 mt-4 rounded-lg border-2 px-3 py-2 text-xs font-bold text-text-main">
+			<div class="border-retro-border bg-retro-red/20 mt-4 rounded-lg border-2 px-3.5 py-2.5 text-sm font-bold text-text-main">
 				[ERROR] {wizardError}
 			</div>
 		{/if}
 	</div>
 
-	<!-- Pinned Bottom Navigation Footer -->
-	<div class="border-retro-border bg-secondary/45 flex shrink-0 items-center justify-between gap-3 border-t-2 px-4 py-2.5 sm:px-6">
+	<!-- Pinned Footer -->
+	<div class="border-retro-border bg-secondary/45 flex shrink-0 items-center justify-between gap-3 border-t-2 px-5 py-3">
 		<div>
 			{#if step > 0}
 				<button
 					type="button"
-					class="retro-btn-sm px-3.5 py-1.5 text-xs"
+					class="retro-btn-sm px-4 py-1.5 text-xs"
 					onclick={() => {
 						recordingShortcut = false;
 						step -= 1;
@@ -873,15 +791,15 @@
 					← BACK
 				</button>
 			{:else}
-				<span class="text-xs text-text-muted">Step 1 of {STEPS.length}</span>
+				<span class="text-xs text-text-muted">1 / {STEPS.length}</span>
 			{/if}
 		</div>
 
-		<div class="flex items-center gap-2">
+		<div>
 			{#if step < STEPS.length - 1}
 				<button
 					type="button"
-					class="retro-btn bg-retro-purple/45 hover:bg-retro-purple/60 px-4 py-1.5 text-xs"
+					class="retro-btn bg-retro-purple/45 hover:bg-retro-purple/60 px-5 py-1.5 text-xs"
 					onclick={() => {
 						recordingShortcut = false;
 						step += 1;

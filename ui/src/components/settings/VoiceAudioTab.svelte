@@ -42,6 +42,58 @@
 		label: m,
 	}));
 
+	const PHONON_VOICES = ['everly', 'freya', 'lottie', 'russell', 'spencer', 'zoey'] as const;
+
+	const SUPERTONIC_VOICES = ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'] as const;
+
+	const KOKORO_VOICES = ['af_heart', 'af_nova', 'af_sky', 'am_echo', 'am_puck'] as const;
+
+	function capitalize(word: string): string {
+		return word ? word.charAt(0).toUpperCase() + word.slice(1) : word;
+	}
+
+	function formatKokoroLabel(voiceId: string): string {
+		const stripped = voiceId.replace(/^[a-z]{2}_/i, '');
+		return capitalize(stripped);
+	}
+
+	const phononVoiceValue = $derived(cfg.tts.phonon.voice.trim().toLowerCase());
+
+	const phononVoiceOptions = $derived.by<SelectOption[]>(() => {
+		const list: SelectOption[] = PHONON_VOICES.map((v) => ({
+			value: v,
+			label: capitalize(v),
+		}));
+		if (phononVoiceValue && !PHONON_VOICES.includes(phononVoiceValue as (typeof PHONON_VOICES)[number])) {
+			list.push({ value: phononVoiceValue, label: capitalize(phononVoiceValue) });
+		}
+		return list;
+	});
+
+	const supertonicVoiceOptions = $derived.by<SelectOption[]>(() => {
+		const list: SelectOption[] = SUPERTONIC_VOICES.map((v) => ({
+			value: v,
+			label: v,
+		}));
+		const cur = cfg.tts.supertonic.voice.trim();
+		if (cur && !SUPERTONIC_VOICES.includes(cur as (typeof SUPERTONIC_VOICES)[number])) {
+			list.push({ value: cur, label: cur });
+		}
+		return list;
+	});
+
+	const kokoroVoiceOptions = $derived.by<SelectOption[]>(() => {
+		const list: SelectOption[] = KOKORO_VOICES.map((v) => ({
+			value: v,
+			label: formatKokoroLabel(v),
+		}));
+		const cur = cfg.tts.kokoro.voice.trim();
+		if (cur && !KOKORO_VOICES.includes(cur as (typeof KOKORO_VOICES)[number])) {
+			list.push({ value: cur, label: formatKokoroLabel(cur) });
+		}
+		return list;
+	});
+
 	const inputDevices = $derived(audioDevices.filter((d) => d.inputs > 0));
 
 	const micOptions = $derived<SelectOption[]>([
@@ -229,7 +281,14 @@
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-voice">
 						Voice
 					</label>
-					<input id="phonon-voice" type="text" class="retro-input" bind:value={cfg.tts.phonon.voice} />
+					<RetroSelect
+						id="phonon-voice"
+						value={phononVoiceValue}
+						options={phononVoiceOptions}
+						onchange={(val) => {
+							cfg.tts.phonon.voice = val;
+						}}
+					/>
 				</div>
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="phonon-quant">
@@ -248,7 +307,14 @@
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-voice">
 						Voice (F1–F5 / M1–M5)
 					</label>
-					<input id="st-voice" type="text" class="retro-input" bind:value={cfg.tts.supertonic.voice} />
+					<RetroSelect
+						id="st-voice"
+						value={cfg.tts.supertonic.voice}
+						options={supertonicVoiceOptions}
+						onchange={(val) => {
+							cfg.tts.supertonic.voice = val;
+						}}
+					/>
 				</div>
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="st-lang">
@@ -299,9 +365,16 @@
 				</div>
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-voice">
-						Voice (e.g. af_heart, bf_emma)
+						Voice
 					</label>
-					<input id="kokoro-voice" type="text" class="retro-input" bind:value={cfg.tts.kokoro.voice} />
+					<RetroSelect
+						id="kokoro-voice"
+						value={cfg.tts.kokoro.voice}
+						options={kokoroVoiceOptions}
+						onchange={(val) => {
+							cfg.tts.kokoro.voice = val;
+						}}
+					/>
 				</div>
 				<div>
 					<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="kokoro-lang">
