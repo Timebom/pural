@@ -13,8 +13,8 @@ def test_bundled_tts_preview_samples_exist_and_are_valid_wav():
         assert path is not None and path.is_file(), f"missing preview sample for {engine}"
         with wave.open(str(path), "rb") as wf:
             assert wf.getnchannels() == 1
-            assert wf.getframerate() == 16000
-            assert wf.getnframes() > 8000  # at least 0.5s of audio
+            assert wf.getframerate() >= 22050
+            assert wf.getnframes() > int(wf.getframerate() * 0.5)  # at least 0.5s of audio
 
     assert resolve_tts_sample_path("bogus") is None
 
@@ -56,7 +56,7 @@ def test_onboarding_flag_and_tts_preview_endpoint(tmp_path):
             assert body["duration"] > 0.5
 
         assert len(played) == len(_TTS_PREVIEW_ENGINES)
-        assert all(rate == 16000 for _, rate in played)
+        assert all(rate >= 22050 for _, rate in played)
 
         # Invalid engine returns 422
         assert client.post("/api/tts/preview/not-an-engine").status_code == 422
