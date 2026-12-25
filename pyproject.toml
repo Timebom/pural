@@ -1,6 +1,6 @@
 [project]
 name = "pural"
-version = "1.2.0"
+version = "1.5.0"
 description = "Local-first, privacy-preserving Siri-like voice assistant in pure Python with a retro Svelte 5 UI."
 readme = "README.md"
 license = "Apache-2.0"

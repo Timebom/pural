@@ -11,11 +11,12 @@ Runs **100% offline** after model download. Ships with a bundled **236 KB pure-N
 - **Two operating modes**
   - **Mode A (Rules + Tiny Intent CNN):** Fast deterministic rules run first, followed by a bundled **236 KB pure-NumPy 1D TextCNN** (`~97.4%` blind test accuracy, `<1 ms` CPU latency, zero ONNX/PyTorch deps) paired with deterministic slot extractors and multi-turn follow-up questions. Works on any CPU with zero GPU.
   - **Mode B (Rules + Tiny Intent CNN + Local LLM):** Rules and the offline Intent CNN handle tool commands locally in `<1 ms`; unmatched utterances and open chat route via structured JSON output + evidence gates through **Ollama** (`:11434`) or **LM Studio** (`:1234`).
-- **Four ways to run**
+- **Five ways to run**
   - Text CLI (`python -m assistant`)
   - Push-to-talk (`--voice`)
   - Always-listening wake word (`--wake`)
-  - Localhost Web UI + WebSocket API (`--ui` at `http://127.0.0.1:8765`) with push-to-talk, wake-word toggle, interrupt/stop-speaking (`Esc` or `[■]`), Intent CNN toggle & confidence slider, live diagnostics, and settings hot-reload
+  - Localhost Web UI + WebSocket API (`--ui` at `http://127.0.0.1:8765`) with push-to-talk, wake-word toggle, interrupt/stop-speaking (`Esc` or `[■]`), `/` quick-focus shortcut, Intent CNN toggle & confidence slider, live diagnostics, and settings hot-reload
+  - **Native Desktop App (Tauri v2):** system tray on macOS/Windows/XFCE/KDE, native GNOME Wayland/X11 shortcut (`Control+Shift+Space`, customizable in Settings) + single-instance toggle, and rich retro chat cards (**Weather**, **Dictionary**, **Music**, **System Status**, and **Live Timer**)
 - **Pluggable offline speech stack**
   - **VAD:** Silero VAD (ONNX Runtime, no PyTorch)
   - **Wake word:** openWakeWord (`hey_jarvis` out of the box)
@@ -171,7 +172,13 @@ bun install --cwd ui
 bun run --cwd ui tauri dev        # launches desktop window + auto-starts Pural backend
 bun run --cwd ui tauri build      # builds native .deb/.AppImage/.dmg/.msi/.exe installer
 
-# Build a portable PyInstaller bundle:
+# Build all-in-one native desktop installers (embeds PyInstaller backend inside Tauri v2):
+# Linux / macOS -> dist/desktop/*.deb, *.AppImage, *.dmg (+ .sha256)
+./scripts/package_desktop.sh
+# Windows (PowerShell) -> dist\desktop\*.exe, *.msi (+ .sha256)
+.\scripts\package_desktop.ps1
+
+# Or build standalone portable CLI / Web UI bundles only:
 # Linux / macOS -> dist/pural-<version>-<os>-<arch>.tar.gz (+ .sha256)
 ./scripts/package.sh
 # Windows (PowerShell) -> dist\pural-<version>-windows-<arch>.zip (+ .sha256)

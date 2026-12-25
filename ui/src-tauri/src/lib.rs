@@ -576,6 +576,13 @@ fn find_repo_root() -> Option<PathBuf> {
     None
 }
 
+fn user_assistant_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+    let dir = PathBuf::from(home).join(".assistant");
+    let _ = std::fs::create_dir_all(&dir);
+    Some(dir)
+}
+
 fn build_backend_command(app: &AppHandle, port: u16) -> Option<Command> {
     let port_str = port.to_string();
     let base_args = ["--ui", "--host", "127.0.0.1", "--port", port_str.as_str()];
@@ -610,7 +617,15 @@ fn build_backend_command(app: &AppHandle, port: u16) -> Option<Command> {
         if bin.is_file() {
             let mut cmd = Command::new(&bin);
             if let Some(parent) = bin.parent() {
-                cmd.current_dir(parent);
+                // Portable extracts keep models/ beside the binary; installed apps (.deb/.dmg/.msi)
+                // live in read-only system dirs so use writable ~/.assistant instead.
+                if parent.join("models").is_dir() {
+                    cmd.current_dir(parent);
+                } else if let Some(data_dir) = user_assistant_dir() {
+                    cmd.current_dir(data_dir);
+                } else {
+                    cmd.current_dir(parent);
+                }
             }
             cmd.args(base_args);
             return Some(cmd);

@@ -1,6 +1,6 @@
 [package]
 name = "pural-desktop"
-version = "1.2.0"
+version = "1.5.0"
 description = "Pural native desktop tray launcher (Tauri v2)"
 authors = ["Timebom"]
 license = "Apache-2.0"
