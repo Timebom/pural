@@ -45,6 +45,10 @@ INTENT_SLOTS: dict[str, str | None] = {
     "delete_note": "query",
     "find_files": "query",
     "open_folder": "folder",
+    "read_clipboard": None,
+    "copy_text": "text",
+    "clear_clipboard": None,
+    "clipboard_action": "action",
 }
 CHAT = "chat"
 
@@ -90,6 +94,10 @@ Intents:
 - delete_note: delete or clear a saved note. argument = which note, "last", or "all"; empty if not said.
 - find_files: find a local file or folder on this computer (Documents, Downloads, Desktop, etc.). argument = filename, keywords, and/or file type like "resume pdf" or "budget".
 - open_folder: open a local folder such as Downloads, Documents, Desktop, Pictures, or a named folder. argument = the folder name.
+- read_clipboard: read or show what is currently copied on the user's clipboard.
+- copy_text: copy a given text onto the user's clipboard. argument = the exact text to copy; empty if not provided.
+- clear_clipboard: clear or empty the user's clipboard.
+- clipboard_action: do something with the current clipboard text (summarize, explain, rewrite, fix grammar, translate, bullet points, or save as note). argument = the action, e.g. "summarize", "explain", "rewrite", "save_note", or "translate to Spanish".
 - chat: everything else, including questions, facts, trivia, stories, advice, greetings and small talk.
 
 Rules:
@@ -140,6 +148,11 @@ Examples:
 "delete my last note" -> {"intent": "delete_note", "argument": "last"}
 "find my resume pdf" -> {"intent": "find_files", "argument": "resume pdf"}
 "open my downloads folder" -> {"intent": "open_folder", "argument": "downloads"}
+"what did I just copy" -> {"intent": "read_clipboard", "argument": ""}
+"copy hello world to my clipboard" -> {"intent": "copy_text", "argument": "hello world"}
+"clear my clipboard" -> {"intent": "clear_clipboard", "argument": ""}
+"summarize my clipboard" -> {"intent": "clipboard_action", "argument": "summarize"}
+"save my clipboard as a note" -> {"intent": "clipboard_action", "argument": "save_note"}
 """
 )
 
@@ -192,6 +205,10 @@ _EVIDENCE = {
     "delete_note": r"note\w*|memo\w*",
     "find_files": r"find|locate|search|file\w*|folder\w*|directory|pdf|doc\w*|xls\w*|csv|png|jpg|zip|document\w*",
     "open_folder": r"open|show|folder|directory|downloads?|documents?|desktop|pictures|photos|videos|home",
+    "read_clipboard": r"clipboard|cop(?:y|ied)|paste",
+    "copy_text": r"copy|clipboard",
+    "clear_clipboard": r"clear|empty|wipe|erase|clipboard",
+    "clipboard_action": r"clipboard|cop(?:y|ied)",
 }
 _EVIDENCE = {k: re.compile(rf"\b(?:{v})\b") for k, v in _EVIDENCE.items()}
 

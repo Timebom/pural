@@ -46,14 +46,32 @@ def _warm_backend(backend) -> None:
         log.debug("LLM warmup skipped: %s", e)
 
 
+def _make_clipboard_transform(backend) -> Callable[[str, str], str]:
+    from assistant.llm.base import Message
+
+    def _transform(instruction: str, clip_text: str) -> str:
+        messages = [
+            Message(
+                "system",
+                "You are Pural's local Clipboard Assistant. Follow the user's instruction on the "
+                "provided clipboard content concisely in plain text with no unnecessary preamble.",
+            ),
+            Message("user", f"{instruction}\n\n---\n{clip_text}"),
+        ]
+        response = backend.chat(messages)
+        return response.text if hasattr(response, "text") else str(response)
+
+    return _transform
+
+
 def _build_engine(
     cfg: Settings,
     rules: IntentEngine,
     *,
     warm_llm: bool = True,
     cnn_feedback=None,
-) -> tuple[IntentEngine, str | None]:
-    """Build the intent engine from settings. Returns (engine, llm_problem_or_None)."""
+) -> tuple[IntentEngine, str | None, Any]:
+    """Build the intent engine from settings. Returns (engine, llm_problem_or_None, llm_backend_or_None)."""
     from assistant.core.chain import ChainEngine
 
     engines: list[IntentEngine] = [rules]
@@ -77,6 +95,7 @@ def _build_engine(
             log.warning("Intent CNN model not found at %s; continuing without it", cnn_path)
 
     llm_problem: str | None = None
+    active_backend = None
     if cfg.llm.enabled:
         from assistant.core.llm_engine import LLMEngine
         from assistant.llm.factory import create_backend
@@ -86,13 +105,14 @@ def _build_engine(
         if problem:
             llm_problem = problem
         else:
+            active_backend = backend
             if warm_llm:
                 threading.Thread(target=_warm_backend, args=(backend,), name="llm-warmup", daemon=True).start()
             engines.append(LLMEngine(backend, cfg.llm.history_turns))
 
     if len(engines) == 1:
-        return rules, llm_problem
-    return ChainEngine(*engines), llm_problem
+        return rules, llm_problem, active_backend
+    return ChainEngine(*engines), llm_problem, active_backend
 
 
 class AssistantController:
@@ -132,15 +152,21 @@ class AssistantController:
             self._cnn_feedback = SessionFeedbackLog(max_entries=cfg.intent_cnn.feedback_max_entries)
 
         rules = command_engine or build_default_engine()
+        llm_backend = None
         if engine is None:
-            engine, self._llm_problem = _build_engine(cfg, rules, cnn_feedback=self._cnn_feedback)
+            engine, self._llm_problem, llm_backend = _build_engine(
+                cfg, rules, cnn_feedback=self._cnn_feedback
+            )
         else:
             self._llm_problem = None
 
+        llm_transform = _make_clipboard_transform(llm_backend) if llm_backend is not None else None
         if runtime_factory is not None:
             self._runtime = runtime_factory(self._gate.deliver, cfg)
         else:
-            self._runtime = build_runtime(self._gate.deliver, cfg.tools)
+            self._runtime = build_runtime(
+                self._gate.deliver, cfg.tools, llm_transform=llm_transform
+            )
 
         self._conversation = Conversation(engine, self._runtime.dispatcher, command_engine=rules)
 

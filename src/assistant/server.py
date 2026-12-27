@@ -76,6 +76,11 @@ class FileOpenRequest(BaseModel):
     action: str = "open"
 
 
+class ClipboardActionRequest(BaseModel):
+    action: str = "copy"
+    text: str = ""
+
+
 class ModelDownloadRequest(BaseModel):
     targets: list[str] = []
     models_dir: str | None = None
@@ -1104,6 +1109,50 @@ def create_app(
                 return {"ok": False, "message": "File finder unavailable."}
             ok, message = finder.open_target(raw_path, reveal=(action == "reveal"))
             return {"ok": ok, "message": message}
+
+        return await asyncio.to_thread(_exec)
+
+    @app.get("/api/clipboard")
+    async def get_clipboard() -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            clip = state.controller.runtime.clipboard
+            if clip is None:
+                return {"available": False, "backend": "unavailable", "error": "Clipboard tool unavailable.", "card": None}
+            return clip.snapshot()
+
+        return await asyncio.to_thread(_exec)
+
+    @app.post("/api/clipboard")
+    async def post_clipboard(req: ClipboardActionRequest) -> dict[str, Any]:
+        action = req.action.strip().lower()
+        if action not in ("copy", "clear", "save_note"):
+            raise HTTPException(
+                status_code=422,
+                detail="Action must be 'copy', 'clear', or 'save_note'.",
+            )
+
+        def _exec() -> dict[str, Any]:
+            clip = state.controller.runtime.clipboard
+            if clip is None:
+                return {"ok": False, "message": "Clipboard tool unavailable.", "card": None}
+            if action == "copy":
+                text = req.text
+                if not text.strip():
+                    return {"ok": False, "message": "Nothing to copy.", "card": None}
+                res = clip.copy_text({"text": text})
+                return {"ok": res.ok, "message": res.message, "card": res.data.get("card")}
+            if action == "clear":
+                res = clip.clear_clipboard({})
+                return {"ok": res.ok, "message": res.message, "card": res.data.get("card")}
+            # save_note: prefer explicit text if provided, else read current OS clipboard
+            if req.text.strip():
+                notes = state.controller.runtime.notes
+                if notes is None:
+                    return {"ok": False, "message": "Quick Notes unavailable.", "card": None}
+                res = notes.take_note({"text": req.text.strip()})
+                return {"ok": res.ok, "message": res.message, "card": res.data.get("card")}
+            res = clip.clipboard_action({"action": "save_note"})
+            return {"ok": res.ok, "message": res.message, "card": res.data.get("card")}
 
         return await asyncio.to_thread(_exec)
 

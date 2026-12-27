@@ -73,6 +73,7 @@ def _healthy_probes() -> Probes:
         music_backend=_StubBackend,
         power_backend=_StubBackend,
         app_backend=_StubBackend,
+        clipboard_backend=_StubBackend,
         llm_check=lambda cfg: (None, "llama-3.2-3b-instruct"),
         audio_devices=lambda: DEVICES,
         has_module=lambda name: True,

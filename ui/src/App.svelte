@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import CalendarCard from './components/CalendarCard.svelte';
+	import ClipboardCard from './components/ClipboardCard.svelte';
 	import CommandBar from './components/CommandBar.svelte';
 	import DictionaryCard from './components/DictionaryCard.svelte';
 	import FilesCard from './components/FilesCard.svelte';
@@ -364,6 +365,10 @@
 				{:else if item.card?.kind === 'files'}
 					<div class="flex justify-start">
 						<FilesCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'clipboard'}
+					<div class="flex justify-start">
+						<ClipboardCard card={item.card} spokenText={item.text} />
 					</div>
 				{:else}
 					<div class="flex justify-start">

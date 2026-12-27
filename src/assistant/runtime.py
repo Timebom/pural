@@ -13,6 +13,8 @@ from assistant.tools import calculator, chat, clock, fun
 from assistant.tools.apps import AppLauncher
 from assistant.tools.apps import get_backend as get_app_backend
 from assistant.tools.calendar import CalendarView
+from assistant.tools.clipboard import ClipboardTool
+from assistant.tools.clipboard import get_backend as get_clipboard_backend
 from assistant.tools.dictionary import DictionaryTool
 from assistant.tools.files import FileFinder
 from assistant.tools.music import MusicControl
@@ -43,6 +45,7 @@ class ToolRuntime:
     reminders: ReminderService
     notes: NotesStore | None = None
     files: FileFinder | None = None
+    clipboard: ClipboardTool | None = None
 
     def close(self) -> None:
         self.timers.cancel_all()
@@ -52,6 +55,8 @@ class ToolRuntime:
 def build_runtime(
     notify: Callable[[str], None],
     tools_cfg: ToolsSettings | None = None,
+    *,
+    llm_transform: Callable[[str, str], str] | None = None,
 ) -> ToolRuntime:
     cfg = tools_cfg or ToolsSettings()
     d = Dispatcher()
@@ -65,6 +70,11 @@ def build_runtime(
         cfg.files.roots,
         max_depth=cfg.files.max_depth,
         max_results=cfg.files.max_results,
+    )
+    clipboard = ClipboardTool(
+        get_clipboard_backend(),
+        notes=notes,
+        llm_transform=llm_transform,
     )
     reminders = ReminderService(cfg.reminders.path.expanduser(), on_fire=notify)
     reminders.start()
@@ -108,6 +118,10 @@ def build_runtime(
     d.register("delete_note", notes.delete_note)
     d.register("find_files", files.find_files)
     d.register("open_folder", files.open_folder)
+    d.register("read_clipboard", clipboard.read_clipboard)
+    d.register("copy_text", clipboard.copy_text)
+    d.register("clear_clipboard", clipboard.clear_clipboard)
+    d.register("clipboard_action", clipboard.clipboard_action)
     if cfg.online:
         weather = WeatherTool(cfg.weather.default_location, cfg.weather.timeout)
         search = WebSearch(cfg.search.region, cfg.search.backend,
@@ -122,7 +136,14 @@ def build_runtime(
         d.register("get_weather", offline)
         d.register("web_search", offline)
         d.register("define_word", offline)
-    return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders, notes=notes, files=files)
+    return ToolRuntime(
+        dispatcher=d,
+        timers=timers,
+        reminders=reminders,
+        notes=notes,
+        files=files,
+        clipboard=clipboard,
+    )
 
 
 def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | None = None) -> Dispatcher:

@@ -153,6 +153,22 @@ export interface FilesCardData {
 	results: FilesCardEntry[];
 }
 
+export type ClipboardContentKind = 'empty' | 'url' | 'path' | 'code' | 'text';
+
+export interface ClipboardCardData {
+	kind: 'clipboard';
+	mode: 'read' | 'copied' | 'cleared' | 'transform';
+	content_kind: ClipboardContentKind;
+	text: string;
+	truncated: boolean;
+	char_count: number;
+	word_count: number;
+	line_count: number;
+	backend: string;
+	action_label: string;
+	result: string;
+}
+
 export type RichCard =
 	| WeatherCardData
 	| DictionaryCardData
@@ -162,7 +178,8 @@ export type RichCard =
 	| CalendarCardData
 	| RemindersCardData
 	| NotesCardData
-	| FilesCardData;
+	| FilesCardData
+	| ClipboardCardData;
 
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';

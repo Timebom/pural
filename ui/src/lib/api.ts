@@ -1,6 +1,7 @@
 import { apiUrl } from './runtime';
 import type {
 	AudioDevicesResponse,
+	ClipboardCardData,
 	CNNFeedbackResponse,
 	ConfigResponse,
 	DirectoryPickResponse,
@@ -178,6 +179,25 @@ export function postOpenFile(
 	return request('/api/files/open', {
 		method: 'POST',
 		body: JSON.stringify({ path, action }),
+	});
+}
+
+export function fetchClipboard(): Promise<{
+	available: boolean;
+	backend: string;
+	error: string | null;
+	card: ClipboardCardData | null;
+}> {
+	return request('/api/clipboard');
+}
+
+export function postClipboardAction(
+	action: 'copy' | 'clear' | 'save_note',
+	text = '',
+): Promise<{ ok: boolean; message: string; card: RichCard | null }> {
+	return request('/api/clipboard', {
+		method: 'POST',
+		body: JSON.stringify({ action, text }),
 	});
 }
 

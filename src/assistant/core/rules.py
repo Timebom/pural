@@ -211,6 +211,28 @@ def build_default_engine() -> RuleEngine:
         _NO_TRIVIA + r".*(?:\b(?:tell|give|say|share|crack|got|know)\b.*\b(?:jokes?|puns?)\b"
         r"|\bmake me laugh\b|\bsay something funny\b|^(?:a\s+)?jokes?\s*$)")
 
+    # Clipboard Assistant (native OS clipboard — placed before Quick Notes so "save clipboard as a note" wins).
+    e.add("clear_clipboard",
+        _POLITE + r"(?:clear|empty|wipe|erase)\s+(?:my\s+|the\s+)?clipboard\s*$")
+    e.add("copy_text",
+        _POLITE + r"(?:copy|put)\s+(?:this\s+)?(?P<text>.+?)\s+(?:to|into|on|onto)\s+(?:my\s+|the\s+)?clipboard\s*$")
+    e.add("copy_text",
+        _POLITE + r"copy\s+(?:to\s+(?:my\s+|the\s+)?clipboard\s+|this\s+)(?P<text>.+?)\s*$")
+    e.add("copy_text",
+        _POLITE + r"copy\s+(?:to\s+)?(?:my\s+|the\s+)?clipboard\s*$")
+    e.add("clipboard_action",
+        _POLITE + r"(?P<action>save|add|turn|convert)\s+(?:my\s+|the\s+)?clipboard\s+(?:as\s+|to\s+|into\s+)?(?:a\s+)?notes?\s*$")
+    e.add("clipboard_action",
+        _POLITE + r"(?P<action>translate\s+(?:my\s+|the\s+)?clipboard(?:\s+(?:text|content|contents))?\s+(?:to|into)\s+.+?)\s*$")
+    e.add("clipboard_action",
+        _POLITE + r"(?P<action>summarize|summarise|explain|rewrite|rephrase|polish|improve|proofread|fix\s+grammar(?:\s+in|\s+of)?|fix|bullet\s+points?|key\s+points?)\s+(?:of\s+|for\s+|from\s+)?(?:my\s+|the\s+)?clipboard(?:\s+(?:text|content|contents))?\s*$")
+    e.add("clipboard_action",
+        _POLITE + r"turn\s+(?:my\s+|the\s+)?clipboard(?:\s+(?:text|content))?\s+into\s+(?P<action>bullet\s+points?|a\s+summary|a\s+note|notes?)\s*$")
+    e.add("read_clipboard",
+        _POLITE + r"(?:what(?:'s| is)\s+(?:on|in)\s+(?:my\s+|the\s+)?clipboard"
+        r"|what\s+did\s+i\s+(?:just\s+)?copy"
+        r"|(?:read|show|check|view|get|paste)\s+(?:me\s+)?(?:my\s+|the\s+)?clipboard(?:\s+(?:text|content|contents))?)\s*$")
+
     # Quick Notes: explicit note commands (placed before generic open_app so "write a note" wins).
     e.add("delete_note",
         _POLITE + r"(?:delete|remove|clear|erase)\s+(?:my\s+|the\s+)?(?P<query>all|every|everything|last|latest|recent)\s+notes?\s*$")
