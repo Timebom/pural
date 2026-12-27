@@ -4,6 +4,27 @@ A local-first, privacy-preserving, Siri-like desktop & voice assistant in pure P
 
 Runs **100% offline** after model download. Ships with a bundled **236 KB pure-NumPy Tiny Intent CNN** for natural command paraphrases with zero GPU or PyTorch required, and optionally hooks into **Ollama** or **LM Studio** on `localhost` (or your own LAN GPU) for open-ended conversation.
 
+<p align="center">
+  <img src="docs/screenshots/home-dark.png" alt="Pural Retro Desktop Home Screen" width="760" />
+</p>
+
+---
+
+## Showcase
+
+| Weather Card (Animated Pixel Art) | Dictionary Card (Audio Pronunciation) |
+| :---: | :---: |
+| ![Weather Card](docs/screenshots/weather-card.png) | ![Dictionary Card](docs/screenshots/dictionary-card.png) |
+
+| System Status, Live Timer & Music Cards | Single-Row Tabbed Settings Drawer |
+| :---: | :---: |
+| ![Rich Retro Cards](docs/screenshots/rich-cards.png) | ![Settings Drawer](docs/screenshots/settings-drawer.png) |
+
+<p align="center">
+  <strong>First-Run Welcome Guide — Built-In Voice Preview &amp; Model Picker</strong><br />
+  <img src="docs/screenshots/welcome-guide.png" alt="First-Run Welcome Guide" width="720" />
+</p>
+
 ---
 
 ## Highlights
