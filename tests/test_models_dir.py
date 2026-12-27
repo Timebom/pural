@@ -215,3 +215,73 @@ def test_server_models_download_and_pick_directory(tmp_path, monkeypatch):
         # Reject unknown target cleanly
         bad = client.post("/api/models/download", json={"targets": ["nonexistent"]})
         assert bad.status_code == 422
+
+        # Status includes approximate size_mb and download/status reports idle after completion
+        status = client.get("/api/models/status").json()
+        assert all("size_mb" in t and t["size_mb"] > 0 for t in status["targets"])
+        dl_status = client.get("/api/models/download/status").json()
+        assert dl_status["active"] is False
+        assert dl_status["progress"] is None
+
+
+def test_server_models_download_streams_progress_over_websocket(tmp_path, monkeypatch):
+    from assistant.downloader import DownloadProgress
+
+    def fake_download_with_progress(name, cfg, *, force=False, client=None, log_fn=print, progress_cb=None):
+        if progress_cb is not None:
+            progress_cb(
+                DownloadProgress(
+                    target=name,
+                    phase="downloading",
+                    asset="Kokoro 82M ONNX",
+                    downloaded_bytes=169_000_000,
+                    total_bytes=338_000_000,
+                    percent=50.0,
+                    detail="169.0 MB / 338.0 MB",
+                )
+            )
+            progress_cb(
+                DownloadProgress(
+                    target=name,
+                    phase="done",
+                    asset="Kokoro 82M ONNX",
+                    downloaded_bytes=338_000_000,
+                    total_bytes=338_000_000,
+                    percent=100.0,
+                    detail="Downloaded 338.0 MB",
+                )
+            )
+        return [f"[DOWNLOADED] {name}"]
+
+    monkeypatch.setattr("assistant.downloader.download_target", fake_download_with_progress)
+
+    cfg = Settings(
+        models_dir=tmp_path / "models",
+        tools=ToolsSettings(reminders=RemindersSettings(path=tmp_path / "r.json")),
+    )
+    app = create_app(
+        cfg,
+        config_path=tmp_path / "config.yaml",
+        controller_factory=lambda s: AssistantController(s, speaker=None),
+        enable_default_voice=False,
+    )
+
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws") as ws:
+            snap = ws.receive_json()
+            assert snap["type"] == "snapshot"
+            assert snap["download_progress"] is None
+
+            res = client.post("/api/models/download", json={"targets": ["kokoro"]})
+            assert res.status_code == 200
+
+            frames = []
+            for _ in range(10):
+                frame = ws.receive_json()
+                frames.append(frame)
+                if frame.get("type") == "config_updated":
+                    break
+
+            prog_frames = [f for f in frames if f.get("type") == "download_progress"]
+            assert any(f.get("percent") == 50.0 and f.get("active") is True for f in prog_frames)
+            assert any(f.get("phase") == "done" and f.get("active") is False for f in prog_frames)

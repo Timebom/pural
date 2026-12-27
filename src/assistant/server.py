@@ -444,6 +444,8 @@ class _ServerState:
         self.listen_lock = threading.Lock()
         self.reload_lock = threading.Lock()
         self.download_lock = threading.Lock()
+        self._download_progress_lock = threading.Lock()
+        self._download_progress: dict[str, Any] | None = None
         self._wake_lock = threading.Lock()
         self._wake_stop = threading.Event()
         self._wake_thread: threading.Thread | None = None
@@ -468,6 +470,16 @@ class _ServerState:
                 self.history.append(payload)
         self.hub.broadcast_threadsafe(payload)
 
+    def get_download_progress(self) -> dict[str, Any] | None:
+        with self._download_progress_lock:
+            return dict(self._download_progress) if self._download_progress is not None else None
+
+    def set_download_progress(self, payload: dict[str, Any] | None) -> None:
+        with self._download_progress_lock:
+            self._download_progress = dict(payload) if payload is not None and payload.get("active") else None
+        if payload is not None:
+            self.hub.broadcast_threadsafe({"type": "download_progress", **payload})
+
     def snapshot(self) -> dict[str, Any]:
         with self.history_lock:
             items = list(self.history)
@@ -483,6 +495,7 @@ class _ServerState:
             "wake_enabled": self.wake_enabled,
             "wake_phrase": self.wake_phrase,
             "onboarding_completed": self.cfg.onboarding_completed,
+            "download_progress": self.get_download_progress(),
             "history": items,
         }
 
@@ -802,7 +815,7 @@ def create_app(
 
     @app.get("/api/models/status")
     async def models_status(models_dir: str | None = Query(default=None)) -> dict[str, Any]:
-        from assistant.downloader import target_status
+        from assistant.downloader import TARGET_SIZE_MB, target_status
 
         probe_cfg = state.cfg
         if models_dir is not None:
@@ -818,14 +831,25 @@ def create_app(
             "default_models_dir": str(default_models_dir()),
             "exists": resolved.models_dir.is_dir(),
             "targets": [
-                {"name": name, "present": present, "detail": detail}
+                {
+                    "name": name,
+                    "present": present,
+                    "detail": detail,
+                    "size_mb": TARGET_SIZE_MB.get(name, 0),  # type: ignore[arg-type]
+                }
                 for name, present, detail in rows
             ],
         }
 
+    @app.get("/api/models/download/status")
+    async def models_download_status() -> dict[str, Any]:
+        cur = state.get_download_progress()
+        return {"active": bool(cur and cur.get("active")), "progress": cur}
+
     @app.post("/api/models/download")
     async def models_download(req: ModelDownloadRequest) -> dict[str, Any]:
-        from assistant.downloader import ALL_TARGETS, DownloadError, download_target
+        import inspect
+        from assistant.downloader import ALL_TARGETS, DownloadError, DownloadProgress, download_target
 
         target_cfg = state.cfg
         if req.models_dir is not None:
@@ -851,16 +875,75 @@ def create_app(
             if not state.download_lock.acquire(blocking=False):
                 raise RuntimeError("A model download is already in progress.")
             messages: list[str] = []
+            accepts_progress = "progress_cb" in inspect.signature(download_target).parameters
             try:
-                for name in deduped:
+                total_targets = len(deduped)
+                for idx, name in enumerate(deduped):
+                    def _emit(prog: DownloadProgress, _idx: int = idx, _name: str = name) -> None:
+                        data = prog.to_dict()
+                        overall = (
+                            round(((_idx + (prog.percent / 100.0)) / total_targets) * 100.0, 1)
+                            if prog.percent is not None and total_targets > 0
+                            else None
+                        )
+                        state.set_download_progress({
+                            **data,
+                            "active": True,
+                            "targets": deduped,
+                            "target_index": _idx,
+                            "total_targets": total_targets,
+                            "overall_percent": overall,
+                        })
+
+                    _emit(
+                        DownloadProgress(
+                            target=name,
+                            phase="downloading",
+                            asset=name.upper(),
+                            percent=0.0,
+                            detail=f"Starting {name}...",
+                        )
+                    )
+                    kwargs: dict[str, Any] = {"force": req.force, "log_fn": lambda _line: None}
+                    if accepts_progress:
+                        kwargs["progress_cb"] = _emit
                     messages.extend(
                         download_target(
                             name,  # type: ignore[arg-type]
                             target_cfg,
-                            force=req.force,
-                            log_fn=lambda _line: None,
+                            **kwargs,
                         )
                     )
+                state.set_download_progress({
+                    "active": False,
+                    "target": deduped[-1],
+                    "targets": deduped,
+                    "target_index": total_targets - 1,
+                    "total_targets": total_targets,
+                    "phase": "done",
+                    "asset": ", ".join(deduped),
+                    "downloaded_bytes": 0,
+                    "total_bytes": None,
+                    "percent": 100.0,
+                    "overall_percent": 100.0,
+                    "detail": "Download complete",
+                })
+            except Exception as exc:
+                state.set_download_progress({
+                    "active": False,
+                    "target": deduped[0] if deduped else "",
+                    "targets": deduped,
+                    "target_index": 0,
+                    "total_targets": len(deduped),
+                    "phase": "error",
+                    "asset": "",
+                    "downloaded_bytes": 0,
+                    "total_bytes": None,
+                    "percent": None,
+                    "overall_percent": None,
+                    "detail": str(exc),
+                })
+                raise
             finally:
                 state.download_lock.release()
 

@@ -48,6 +48,35 @@
 
 	const KOKORO_VOICES = ['af_heart', 'af_nova', 'af_sky', 'am_echo', 'am_puck'] as const;
 
+	const WAKE_PHRASES: { value: string; label: string }[] = [
+		{ value: 'hey_jarvis', label: 'Hey Jarvis' },
+		{ value: 'alexa', label: 'Alexa' },
+		{ value: 'hey_mycroft', label: 'Hey Mycroft' },
+		{ value: 'hey_rhasspy', label: 'Hey Rhasspy' },
+		{ value: 'timer', label: 'Timer' },
+		{ value: 'weather', label: 'Weather' },
+	];
+
+	function formatWakeLabel(phrase: string): string {
+		return phrase
+			.split(/[_\s]+/)
+			.filter(Boolean)
+			.map((w) => capitalize(w))
+			.join(' ');
+	}
+
+	const wakePhraseOptions = $derived.by<SelectOption[]>(() => {
+		const list: SelectOption[] = WAKE_PHRASES.map((p) => ({
+			value: p.value,
+			label: p.label,
+		}));
+		const cur = cfg.wake.phrase.trim();
+		if (cur && !WAKE_PHRASES.some((p) => p.value === cur)) {
+			list.push({ value: cur, label: formatWakeLabel(cur) });
+		}
+		return list;
+	});
+
 	function capitalize(word: string): string {
 		return word ? word.charAt(0).toUpperCase() + word.slice(1) : word;
 	}
@@ -134,7 +163,14 @@
 				<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="wake-phrase">
 					Wake Phrase
 				</label>
-				<input id="wake-phrase" type="text" class="retro-input" bind:value={cfg.wake.phrase} />
+				<RetroSelect
+					id="wake-phrase"
+					value={cfg.wake.phrase.trim() || 'hey_jarvis'}
+					options={wakePhraseOptions}
+					onchange={(val) => {
+						cfg.wake.phrase = val;
+					}}
+				/>
 			</div>
 
 			<div>

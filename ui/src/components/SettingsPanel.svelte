@@ -14,6 +14,7 @@
 		postPickDirectory,
 	} from '../lib/api';
 	import { updateDesktopToggleShortcut } from '../lib/runtime';
+	import { assistantStore } from '../lib/store.svelte';
 	import type {
 		AssistantSettings,
 		AudioDevice,
@@ -133,26 +134,32 @@
 		}
 	}
 
-	async function downloadActiveModels(): Promise<void> {
+	async function downloadTargets(targets: string[], force = false): Promise<void> {
 		if (!cfg || downloadingModels) return;
 		downloadingModels = true;
 		modelStatusError = null;
 		downloadNotice = null;
 		try {
-			const targets = Array.from(new Set<string>(['vad', cfg.tts.engine, cfg.stt.engine]));
-			const res = await postDownloadModels(targets, cfg.models_dir.trim());
+			const res = await postDownloadModels(targets, cfg.models_dir.trim(), force);
 			cfg.models_dir = res.models_dir;
+			const label = targets.length === 1 ? targets[0].toUpperCase() : 'Models';
 			downloadNotice = res.has_speaker
-				? `Models ready in ${res.models_dir} — voice enabled!`
+				? `${label} ready in ${res.models_dir}`
 				: res.tts_problem
-					? `Downloaded models, but TTS warning: ${res.tts_problem}`
-					: `Models ready in ${res.models_dir}`;
+					? `Downloaded ${label}, but TTS warning: ${res.tts_problem}`
+					: `${label} ready in ${res.models_dir}`;
 			await refreshModelStatus(res.models_dir);
 		} catch (e) {
 			modelStatusError = e instanceof Error ? e.message : String(e);
 		} finally {
 			downloadingModels = false;
 		}
+	}
+
+	async function downloadActiveModels(): Promise<void> {
+		if (!cfg) return;
+		const targets = Array.from(new Set<string>(['vad', cfg.tts.engine, cfg.stt.engine]));
+		await downloadTargets(targets, false);
 	}
 
 	async function loadAll(): Promise<void> {
@@ -400,6 +407,7 @@
 					{modelStatusError}
 					{pickingModelsDir}
 					{downloadingModels}
+					downloadProgress={assistantStore.downloadProgress}
 					{downloadNotice}
 					onBrowse={browseModelsDir}
 					onCheck={(dir) => void refreshModelStatus(dir)}
@@ -409,6 +417,7 @@
 						void refreshModelStatus(defaultModelsDir);
 					}}
 					onDownloadActive={downloadActiveModels}
+					onDownloadTarget={(name, force) => void downloadTargets([name], force)}
 				/>
 			{:else if section === 'tools'}
 				<ToolsTab bind:cfg />

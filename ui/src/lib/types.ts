@@ -201,6 +201,7 @@ export interface SnapshotFrame {
 	wake_enabled: boolean;
 	wake_phrase: string;
 	onboarding_completed?: boolean;
+	download_progress?: DownloadProgressState | null;
 	history: HistoryItem[];
 }
 
@@ -241,6 +242,25 @@ export interface ConfigUpdatedFrame {
 	onboarding_completed?: boolean;
 }
 
+export interface DownloadProgressState {
+	active: boolean;
+	target: string;
+	targets: string[];
+	target_index: number;
+	total_targets: number;
+	phase: 'downloading' | 'verifying' | 'done' | 'error';
+	asset: string;
+	downloaded_bytes: number;
+	total_bytes: number | null;
+	percent: number | null;
+	overall_percent: number | null;
+	detail: string;
+}
+
+export interface DownloadProgressFrame extends DownloadProgressState {
+	type: 'download_progress';
+}
+
 export interface PongFrame {
 	type: 'pong';
 }
@@ -252,6 +272,7 @@ export type ServerFrame =
 	| MuteFrame
 	| WakeFrame
 	| ConfigUpdatedFrame
+	| DownloadProgressFrame
 	| PongFrame;
 
 export interface CheckItem {
@@ -412,6 +433,7 @@ export interface ModelTargetStatus {
 	name: string;
 	present: boolean;
 	detail: string;
+	size_mb?: number;
 }
 
 export interface ModelStatusResponse {

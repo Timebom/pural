@@ -574,27 +574,64 @@
 				</div>
 
 				<!-- Download Bar -->
-				<div class="border-retro-border bg-secondary/50 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-4">
-					<div class="text-sm">
-						{#if allSelectedCached}
-							<span class="font-bold text-text-main">Selected models ready</span>
-						{:else}
-							<span class="font-bold text-text-main">Download size: ~{estimatedDownloadMb} MB</span>
-							<span class="block text-xs text-text-muted">VAD (~2.3 MB) + {ttsEngine} + {sttEngine}</span>
-						{/if}
+				<div class="border-retro-border bg-secondary/50 space-y-3 rounded-xl border-2 p-4">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<div class="text-sm">
+							{#if allSelectedCached}
+								<span class="font-bold text-text-main">Selected models ready</span>
+							{:else}
+								<span class="font-bold text-text-main">Download size: ~{estimatedDownloadMb} MB</span>
+								<span class="block text-xs text-text-muted">VAD (~2.3 MB) + {ttsEngine} + {sttEngine}</span>
+							{/if}
+						</div>
+						<button
+							type="button"
+							class="retro-btn-sm bg-retro-green/45 hover:bg-retro-green/60 shrink-0 px-4 py-2 text-xs"
+							disabled={downloading}
+							onclick={() => void downloadSelected()}
+						>
+							{downloading
+								? assistantStore.downloadProgress?.percent !== null &&
+									assistantStore.downloadProgress?.percent !== undefined
+									? `DOWNLOADING ${Math.round(assistantStore.downloadProgress.percent)}%`
+									: 'DOWNLOADING...'
+								: allSelectedCached
+									? 'RE-SYNC'
+									: 'DOWNLOAD SELECTED'}
+						</button>
 					</div>
-					<button
-						type="button"
-						class="retro-btn-sm bg-retro-green/45 hover:bg-retro-green/60 shrink-0 px-4 py-2 text-xs"
-						disabled={downloading}
-						onclick={() => void downloadSelected()}
-					>
-						{downloading
-							? 'DOWNLOADING...'
-							: allSelectedCached
-								? 'RE-SYNC'
-								: 'DOWNLOAD SELECTED'}
-					</button>
+
+					{#if downloading && assistantStore.downloadProgress?.active}
+						<div class="space-y-1.5">
+							<div class="flex items-center justify-between gap-2 text-xs">
+								<span class="truncate font-bold uppercase text-retro-purple">
+									{assistantStore.downloadProgress.target} · {assistantStore.downloadProgress.asset}
+								</span>
+								<span class="shrink-0 font-bold text-text-main tabular-nums">
+									{assistantStore.downloadProgress.percent !== null
+										? `${Math.round(assistantStore.downloadProgress.percent)}%`
+										: '...'}
+								</span>
+							</div>
+							<div class="border-retro-border bg-card h-3 w-full overflow-hidden rounded-full border-2">
+								<div
+									class={`h-full transition-all duration-150 ${
+										assistantStore.downloadProgress.percent === null
+											? 'bg-retro-purple/75 animate-pulse'
+											: 'bg-retro-purple/80'
+									}`}
+									style={`width: ${
+										assistantStore.downloadProgress.percent === null
+											? '42%'
+											: `${Math.max(4, Math.min(100, assistantStore.downloadProgress.percent))}%`
+									}`}
+								></div>
+							</div>
+							<p class="text-[11px] text-text-muted tabular-nums">
+								{assistantStore.downloadProgress.detail}
+							</p>
+						</div>
+					{/if}
 				</div>
 
 				{#if downloadStatus}

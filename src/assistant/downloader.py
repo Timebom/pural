@@ -1,10 +1,13 @@
 import argparse
 import os
 import sys
-from collections.abc import Callable
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 
@@ -35,12 +38,132 @@ ALL_TARGETS: tuple[TargetName, ...] = (
     "vad", "piper", "kokoro", "wake", "whisper", "moonshine", "supertonic", "phonon"
 )
 
+TARGET_SIZE_MB: dict[TargetName, float] = {
+    "vad": 2.3,
+    "piper": 61.0,
+    "kokoro": 338.0,
+    "wake": 14.0,
+    "whisper": 142.0,
+    "moonshine": 137.0,
+    "supertonic": 383.0,
+    "phonon": 65.0,
+}
+
 
 @dataclass(frozen=True)
 class DownloadAsset:
     name: str
     url: str
     dest: Path
+
+
+@dataclass(frozen=True)
+class DownloadProgress:
+    target: str
+    phase: Literal["downloading", "verifying", "done", "error"]
+    asset: str
+    downloaded_bytes: int = 0
+    total_bytes: int | None = None
+    percent: float | None = None
+    detail: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "target": self.target,
+            "phase": self.phase,
+            "asset": self.asset,
+            "downloaded_bytes": self.downloaded_bytes,
+            "total_bytes": self.total_bytes,
+            "percent": round(self.percent, 1) if self.percent is not None else None,
+            "detail": self.detail,
+        }
+
+
+ProgressCallback = Callable[[DownloadProgress], None]
+
+
+def _format_mb(num_bytes: int) -> str:
+    return f"{num_bytes / 1_000_000:.1f} MB"
+
+
+def _dir_size_bytes(path: Path) -> int:
+    root = path.expanduser()
+    if not root.is_dir():
+        return 0
+    total = 0
+    try:
+        for entry in root.rglob("*"):
+            try:
+                if entry.is_file():
+                    total += entry.stat().st_size
+            except OSError:
+                continue
+    except OSError:
+        return total
+    return total
+
+
+@contextmanager
+def _poll_dir_progress(
+    target: TargetName,
+    asset_label: str,
+    watch_dir: Path,
+    progress_cb: ProgressCallback | None,
+) -> Iterator[None]:
+    """Poll a local cache directory during library-managed downloads so the UI shows live progress."""
+    if progress_cb is None:
+        yield
+        return
+
+    expected_bytes = int(TARGET_SIZE_MB.get(target, 100.0) * 1_000_000)
+    base_bytes = _dir_size_bytes(watch_dir)
+    progress_cb(
+        DownloadProgress(
+            target=target,
+            phase="downloading",
+            asset=asset_label,
+            downloaded_bytes=0,
+            total_bytes=expected_bytes,
+            percent=0.0 if base_bytes == 0 else None,
+            detail=f"Preparing {asset_label} (~{TARGET_SIZE_MB.get(target, 0):.0f} MB)...",
+        )
+    )
+
+    stop = threading.Event()
+
+    def _poller() -> None:
+        last_bytes = -1
+        while not stop.wait(0.25):
+            cur = _dir_size_bytes(watch_dir)
+            effective = cur if base_bytes == 0 else max(0, cur - base_bytes)
+            if effective == last_bytes:
+                continue
+            last_bytes = effective
+            pct = min(95.0, (effective / expected_bytes) * 100.0) if expected_bytes > 0 and effective > 0 else None
+            detail = (
+                f"{_format_mb(effective)} / ~{_format_mb(expected_bytes)}"
+                if effective > 0
+                else f"Downloading {asset_label}..."
+            )
+            progress_cb(
+                DownloadProgress(
+                    target=target,
+                    phase="downloading",
+                    asset=asset_label,
+                    downloaded_bytes=effective,
+                    total_bytes=expected_bytes,
+                    percent=pct,
+                    detail=detail,
+                )
+            )
+
+    thread = threading.Thread(target=_poller, name=f"dl-poll-{target}", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=1.0)
 
 
 class DownloadError(Exception):
@@ -153,6 +276,7 @@ def download_target(
     force: bool = False,
     client: httpx.Client | None = None,
     log_fn: Callable[[str], None] = print,
+    progress_cb: ProgressCallback | None = None,
 ) -> list[str]:
     """Download or pre-cache one model target. Returns human-readable status lines."""
     resolved = cfg.with_resolved_model_paths()
@@ -160,71 +284,209 @@ def download_target(
     messages: list[str] = []
 
     if name in assets:
-        for asset in assets[name]:
+        asset_list = assets[name]
+        num_assets = len(asset_list)
+        for idx, asset in enumerate(asset_list):
+            if progress_cb is not None:
+                progress_cb(
+                    DownloadProgress(
+                        target=name,
+                        phase="downloading",
+                        asset=asset.name,
+                        downloaded_bytes=0,
+                        total_bytes=None,
+                        percent=(idx / num_assets) * 100.0,
+                        detail=f"Checking {asset.name}...",
+                    )
+                )
+
+            last_emit = 0.0
+
             def _progress(written: int, total: int | None) -> None:
-                if total:
-                    pct = int(written * 100 / total)
+                nonlocal last_emit
+                if log_fn is print and sys.stdout.isatty() and total:
+                    pct_int = int(written * 100 / total)
                     mb = written / 1_000_000
                     tot_mb = total / 1_000_000
-                    sys.stdout.write(f"\r  {asset.name}: {mb:.1f}/{tot_mb:.1f} MB ({pct}%)")
+                    sys.stdout.write(f"\r  {asset.name}: {mb:.1f}/{tot_mb:.1f} MB ({pct_int}%)")
                     sys.stdout.flush()
+                if progress_cb is not None:
+                    now = time.monotonic()
+                    done_chunk = total is not None and written >= total
+                    if not done_chunk and (now - last_emit) < 0.10:
+                        return
+                    last_emit = now
+                    asset_frac = (written / total) if total and total > 0 else None
+                    overall_pct = (
+                        ((idx + asset_frac) / num_assets) * 100.0
+                        if asset_frac is not None
+                        else None
+                    )
+                    detail = (
+                        f"{_format_mb(written)} / {_format_mb(total)}"
+                        if total
+                        else f"{_format_mb(written)} downloaded"
+                    )
+                    progress_cb(
+                        DownloadProgress(
+                            target=name,
+                            phase="downloading",
+                            asset=asset.name,
+                            downloaded_bytes=written,
+                            total_bytes=total,
+                            percent=overall_pct,
+                            detail=detail,
+                        )
+                    )
 
-            use_progress = _progress if log_fn is print and sys.stdout.isatty() else None
+            use_progress = (
+                _progress
+                if (progress_cb is not None or (log_fn is print and sys.stdout.isatty()))
+                else None
+            )
             outcome = download_file(
                 asset.url, asset.dest, force=force, client=client, on_progress=use_progress
             )
-            if use_progress is not None and outcome == "downloaded":
+            if log_fn is print and sys.stdout.isatty() and outcome == "downloaded":
                 sys.stdout.write("\n")
+            if progress_cb is not None:
+                size_now = asset.dest.stat().st_size if asset.dest.is_file() else 0
+                progress_cb(
+                    DownloadProgress(
+                        target=name,
+                        phase="done" if idx + 1 == num_assets else "downloading",
+                        asset=asset.name,
+                        downloaded_bytes=size_now,
+                        total_bytes=size_now or None,
+                        percent=((idx + 1) / num_assets) * 100.0,
+                        detail="Already cached" if outcome == "skipped" else f"Downloaded {_format_mb(size_now)}",
+                    )
+                )
             msg = f"[{outcome.upper()}] {asset.name} -> {asset.dest}"
             log_fn(msg)
             messages.append(msg)
         return messages
 
     if name == "wake":
+        if progress_cb is not None:
+            progress_cb(
+                DownloadProgress(
+                    target="wake",
+                    phase="downloading",
+                    asset="openWakeWord pretrained models",
+                    percent=None,
+                    detail="Downloading wake-word models (~14 MB)...",
+                )
+            )
         try:
             from openwakeword.utils import download_models
             download_models()
         except Exception as e:
             raise DownloadError(f"openWakeWord download failed: {e}") from e
+        if progress_cb is not None:
+            progress_cb(
+                DownloadProgress(
+                    target="wake",
+                    phase="done",
+                    asset="openWakeWord pretrained models",
+                    percent=100.0,
+                    detail="Wake-word models ready",
+                )
+            )
         msg = "[DOWNLOADED] openWakeWord pretrained models"
         log_fn(msg)
         return [msg]
 
     if name == "whisper":
+        label = f"Whisper ({resolved.stt.model})"
         try:
             from assistant.stt import FasterWhisperSTT
-            FasterWhisperSTT(
-                resolved.stt.model, resolved.stt.download_root, resolved.stt.device, resolved.stt.compute_type
-            )
+            with _poll_dir_progress("whisper", label, resolved.stt.download_root, progress_cb):
+                FasterWhisperSTT(
+                    resolved.stt.model, resolved.stt.download_root, resolved.stt.device, resolved.stt.compute_type
+                )
         except Exception as e:
             raise DownloadError(f"Whisper pre-cache failed: {e}") from e
+        if progress_cb is not None:
+            final_bytes = _dir_size_bytes(resolved.stt.download_root)
+            progress_cb(
+                DownloadProgress(
+                    target="whisper",
+                    phase="done",
+                    asset=label,
+                    downloaded_bytes=final_bytes,
+                    total_bytes=final_bytes or None,
+                    percent=100.0,
+                    detail=f"Cached ({_format_mb(final_bytes)})" if final_bytes else "Cached",
+                )
+            )
         msg = f"[CACHED] Whisper ({resolved.stt.model}) -> {resolved.stt.download_root}"
         log_fn(msg)
         return [msg]
 
     if name == "moonshine":
+        label = f"Moonshine ({resolved.stt.moonshine.model})"
         try:
             from assistant.stt import MoonshineSTT
-            engine = MoonshineSTT(resolved.stt.moonshine.model, resolved.stt.moonshine.download_root)
-            engine.close()
+            with _poll_dir_progress("moonshine", label, resolved.stt.moonshine.download_root, progress_cb):
+                engine = MoonshineSTT(resolved.stt.moonshine.model, resolved.stt.moonshine.download_root)
+                engine.close()
         except Exception as e:
             raise DownloadError(f"Moonshine pre-cache failed: {e}") from e
+        if progress_cb is not None:
+            final_bytes = _dir_size_bytes(resolved.stt.moonshine.download_root)
+            progress_cb(
+                DownloadProgress(
+                    target="moonshine",
+                    phase="done",
+                    asset=label,
+                    downloaded_bytes=final_bytes,
+                    total_bytes=final_bytes or None,
+                    percent=100.0,
+                    detail=f"Cached ({_format_mb(final_bytes)})" if final_bytes else "Cached",
+                )
+            )
         msg = f"[CACHED] Moonshine ({resolved.stt.moonshine.model}) -> {resolved.stt.moonshine.download_root}"
         log_fn(msg)
         return [msg]
 
     if name == "supertonic":
+        st_dir = Path(resolved.tts.supertonic.model_dir)
         try:
             from assistant.tts import SupertonicTTS
             s = resolved.tts.supertonic
-            SupertonicTTS(s.model_dir, s.voice, s.speed, s.steps, s.lang)
+            with _poll_dir_progress("supertonic", "Supertonic TTS", st_dir, progress_cb):
+                SupertonicTTS(s.model_dir, s.voice, s.speed, s.steps, s.lang)
         except Exception as e:
             raise DownloadError(f"Supertonic pre-cache failed: {e}") from e
+        if progress_cb is not None:
+            final_bytes = _dir_size_bytes(st_dir)
+            progress_cb(
+                DownloadProgress(
+                    target="supertonic",
+                    phase="done",
+                    asset="Supertonic TTS",
+                    downloaded_bytes=final_bytes,
+                    total_bytes=final_bytes or None,
+                    percent=100.0,
+                    detail=f"Cached ({_format_mb(final_bytes)})" if final_bytes else "Cached",
+                )
+            )
         msg = f"[CACHED] Supertonic -> {resolved.tts.supertonic.model_dir}"
         log_fn(msg)
         return [msg]
 
     if name == "phonon":
+        if progress_cb is not None:
+            progress_cb(
+                DownloadProgress(
+                    target="phonon",
+                    phase="downloading",
+                    asset="Phonon 31M (HF Hub)",
+                    percent=None,
+                    detail="Downloading & warming Phonon 31M (~65 MB)...",
+                )
+            )
         try:
             from assistant.tts import PhononTTS
             p = resolved.tts.phonon
@@ -233,6 +495,16 @@ def download_target(
             engine.synthesize("ready")
         except Exception as e:
             raise DownloadError(f"Phonon pre-cache failed: {e}") from e
+        if progress_cb is not None:
+            progress_cb(
+                DownloadProgress(
+                    target="phonon",
+                    phase="done",
+                    asset="Phonon 31M (HF Hub)",
+                    percent=100.0,
+                    detail="Cached & ready",
+                )
+            )
         label = resolved.tts.phonon.model.strip() or "default (HF Hub)"
         msg = f"[CACHED] Phonon ({label}, voice={resolved.tts.phonon.voice or 'default'})"
         log_fn(msg)

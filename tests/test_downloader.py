@@ -175,3 +175,34 @@ def test_download_target_phonon_warms_voice(monkeypatch):
         ("synth", "ready", "Zoey"),
     ]
     assert any("Phonon" in line for line in logs)
+
+
+def test_download_target_emits_byte_level_progress_and_sizes(tmp_path):
+    from assistant.downloader import ALL_TARGETS, TARGET_SIZE_MB, DownloadProgress
+
+    assert set(TARGET_SIZE_MB) == set(ALL_TARGETS)
+
+    payload_a = b"A" * 100_000
+    payload_b = b"B" * 50_000
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(".onnx"):
+            return httpx.Response(200, content=payload_a, headers={"content-length": str(len(payload_a))})
+        return httpx.Response(200, content=payload_b, headers={"content-length": str(len(payload_b))})
+
+    cfg = Settings(models_dir=tmp_path / "models")
+    events: list[DownloadProgress] = []
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        msgs = download_target(
+            "kokoro",
+            cfg,
+            client=client,
+            log_fn=lambda _m: None,
+            progress_cb=events.append,
+        )
+
+    assert len(msgs) == 2
+    assert any(e.phase == "downloading" and e.percent is not None for e in events)
+    assert events[-1].phase == "done"
+    assert events[-1].percent == 100.0
+    assert events[-1].target == "kokoro"

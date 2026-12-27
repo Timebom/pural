@@ -1,6 +1,6 @@
 import { postCancel, postChat, postMute, postStop, postVoiceListen, postWake } from './api';
 import { wsUrl } from './runtime';
-import type { AssistantState, HistoryItem, ServerFrame } from './types';
+import type { AssistantState, DownloadProgressState, HistoryItem, ServerFrame } from './types';
 
 export type ConnectionState = 'connecting' | 'open' | 'closed';
 export type ThemeMode = 'light' | 'dark';
@@ -33,6 +33,7 @@ export class AssistantStore {
 	wakePhrase = $state<string>('hey jarvis');
 	onboardingCompleted = $state<boolean>(true);
 	snapshotReceived = $state<boolean>(false);
+	downloadProgress = $state<DownloadProgressState | null>(null);
 	awaitingAnswer = $state<boolean>(false);
 	history = $state<HistoryItem[]>([]);
 	streamingText = $state<string>('');
@@ -217,6 +218,7 @@ export class AssistantStore {
 				this.wakeEnabled = frame.wake_enabled;
 				this.wakePhrase = frame.wake_phrase;
 				this.onboardingCompleted = frame.onboarding_completed ?? true;
+				this.downloadProgress = frame.download_progress ?? null;
 				this.snapshotReceived = true;
 				this.history = frame.history;
 				this.streamingText = '';
@@ -279,6 +281,11 @@ export class AssistantStore {
 					this.onboardingCompleted = frame.onboarding_completed;
 				}
 				break;
+			case 'download_progress': {
+				const { type: _t, ...progress } = frame;
+				this.downloadProgress = progress.active ? progress : null;
+				break;
+			}
 			case 'error':
 				this.streamingText = '';
 				this.lastError = frame.text;
