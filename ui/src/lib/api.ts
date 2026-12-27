@@ -157,6 +157,24 @@ export function postCancelTimer(which = ''): Promise<{ ok: boolean; message: str
 	});
 }
 
+export function postDeleteReminder(id: string): Promise<{ ok: boolean; message: string }> {
+	return request('/api/reminders/delete', {
+		method: 'POST',
+		body: JSON.stringify({ id }),
+	});
+}
+
+export function postDeleteNote(id: string): Promise<{ ok: boolean; message: string }> {
+	return request('/api/notes/delete', {
+		method: 'POST',
+		body: JSON.stringify({ id }),
+	});
+}
+
+export function postTestNotification(): Promise<{ sent: boolean }> {
+	return request('/api/notifications/test', { method: 'POST' });
+}
+
 export function postWake(enabled: boolean): Promise<{ enabled: boolean; phrase: string }> {
 	return request('/api/wake', {
 		method: 'POST',

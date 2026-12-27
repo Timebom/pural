@@ -310,6 +310,14 @@ def _check_calendar(path: Path) -> CheckResult:
     return CheckResult("Tools", "Calendar", "warn", f"no .ics files at {expanded}")
 
 
+def _check_notes(path: Path) -> CheckResult:
+    expanded = path.expanduser()
+    if expanded.is_dir():
+        count = sum(1 for f in expanded.glob("*.md") if f.is_file())
+        return CheckResult("Tools", "Notes", "ok", f"{expanded} ({count} note{'' if count == 1 else 's'})")
+    return CheckResult("Tools", "Notes", "ok", f"{expanded} (empty)")
+
+
 def _check_tools(cfg: Settings, probes: Probes) -> list[CheckResult]:
     results: list[CheckResult] = [
         CheckResult("Tools", "Core offline", "ok", "clock, calculator, jokes, timers"),
@@ -355,6 +363,7 @@ def _check_tools(cfg: Settings, probes: Probes) -> list[CheckResult]:
 
     results.append(_check_reminders(cfg.tools.reminders.path))
     results.append(_check_calendar(cfg.tools.calendar.path))
+    results.append(_check_notes(cfg.tools.notes.path))
 
     if not cfg.tools.online:
         results.append(CheckResult("Tools", "Weather", "off", "online tools disabled in config"))

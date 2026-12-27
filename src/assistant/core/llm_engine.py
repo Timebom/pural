@@ -39,6 +39,9 @@ INTENT_SLOTS: dict[str, str | None] = {
     "get_calendar": "when",
     "open_app": "app",
     "define_word": "word",
+    "take_note": "text",
+    "list_notes": None,
+    "delete_note": "query",
 }
 CHAT = "chat"
 
@@ -79,6 +82,9 @@ Intents:
 - get_calendar: the user asks about events, meetings, appointments or their schedule on their calendar. argument = "today", "tomorrow", "this week", "next week", a weekday, a date, or "next" for the next event; empty for today.
 - open_app: open or launch an installed desktop application. argument = the app name, e.g. "Spotify" or "Firefox"; empty if not named.
 - define_word: look up the dictionary definition, pronunciation, synonyms or meaning of a word. argument = the word, e.g. "love" or "ephemeral".
+- take_note: save a quick local note. argument = the note text; empty if not given.
+- list_notes: list or read the user's saved notes.
+- delete_note: delete or clear a saved note. argument = which note, "last", or "all"; empty if not said.
 - chat: everything else, including questions, facts, trivia, stories, advice, greetings and small talk.
 
 Rules:
@@ -124,6 +130,9 @@ Examples:
 "can you open visual studio code" -> {"intent": "open_app", "argument": "Visual Studio Code"}
 "what is love" -> {"intent": "define_word", "argument": "love"}
 "define serendipity" -> {"intent": "define_word", "argument": "serendipity"}
+"jot down buy oat milk" -> {"intent": "take_note", "argument": "buy oat milk"}
+"show my saved notes" -> {"intent": "list_notes", "argument": ""}
+"delete my last note" -> {"intent": "delete_note", "argument": "last"}
 """
 )
 
@@ -171,6 +180,9 @@ _EVIDENCE = {
     "get_calendar": r"calendar|schedule|agenda|events?|meetings?|appointments?|busy|plans?|free|next",
     "open_app": r"open|launch|start|run|fire\s+up|bring\s+up|app\w*",
     "define_word": r"defin\w*|meaning|mean|dictionary|synonym\w*|antonym\w*|word|what\s+is",
+    "take_note": r"note\w*|jot|write\s+down|memo",
+    "list_notes": r"note\w*|memo\w*",
+    "delete_note": r"note\w*|memo\w*",
 }
 _EVIDENCE = {k: re.compile(rf"\b(?:{v})\b") for k, v in _EVIDENCE.items()}
 

@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import CalendarCard from './components/CalendarCard.svelte';
 	import CommandBar from './components/CommandBar.svelte';
 	import DictionaryCard from './components/DictionaryCard.svelte';
 	import MusicCard from './components/MusicCard.svelte';
+	import NotesCard from './components/NotesCard.svelte';
 	import OptionsDrawer, { type DrawerTab } from './components/OptionsDrawer.svelte';
+	import RemindersCard from './components/RemindersCard.svelte';
 	import SystemStatusCard from './components/SystemStatusCard.svelte';
 	import TimerCard from './components/TimerCard.svelte';
 	import WeatherCard from './components/WeatherCard.svelte';
@@ -341,6 +344,18 @@
 				{:else if item.card?.kind === 'timer'}
 					<div class="flex justify-start">
 						<TimerCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'calendar'}
+					<div class="flex justify-start">
+						<CalendarCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'reminders'}
+					<div class="flex justify-start">
+						<RemindersCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'notes'}
+					<div class="flex justify-start">
+						<NotesCard card={item.card} spokenText={item.text} />
 					</div>
 				{:else}
 					<div class="flex justify-start">

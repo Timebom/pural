@@ -96,6 +96,30 @@ def _alarm_times(alarms: list[dict], now: datetime) -> str:
     return ", and ".join(describe_alarm(r, now) for r in alarms[:5])
 
 
+def _build_reminders_card(mode: str, items: list[dict], now: datetime) -> dict:
+    entries = []
+    for item in items[:12]:
+        kind = _kind(item)
+        due = datetime.fromtimestamp(item["due"])
+        days = _repeat_of(item)
+        if kind == "alarm":
+            title = clock_text(due)
+            time_label = describe_alarm(item, now)
+        else:
+            title = to_second_person(item["task"])
+            time_label = describe_time(due, now)
+        entries.append(
+            {
+                "id": item["id"],
+                "kind": kind,
+                "title": title,
+                "time_label": time_label,
+                "repeat": repeat_phrase(days) if days else "",
+            }
+        )
+    return {"kind": "reminders", "mode": mode, "items": entries}
+
+
 class ReminderService:
     """Reminders and alarms: one store, one scheduler. An alarm is an item with kind='alarm'."""
 
@@ -270,15 +294,22 @@ class ReminderService:
         entry = self._store(task, due, "reminder")
         if entry is None:
             return ToolResult(False, "I couldn't save that reminder.")
-        return ToolResult(True, f"Okay, I'll remind you to {to_second_person(task)} "
-                                f"{describe_time(due, now)}.", {"id": entry["id"]})
+        return ToolResult(
+            True,
+            f"Okay, I'll remind you to {to_second_person(task)} {describe_time(due, now)}.",
+            {"id": entry["id"], "card": _build_reminders_card("reminders", [entry], now)},
+        )
 
     def list_reminders(self, slots: dict[str, str]) -> ToolResult:
         now = datetime.now()
         with self._lock:
             pending = self._pending("reminder")
         if not pending:
-            return ToolResult(True, "You have no reminders.")
+            return ToolResult(
+                True,
+                "You have no reminders.",
+                {"count": 0, "card": _build_reminders_card("reminders", [], now)},
+            )
         spoken = [f"{to_second_person(r['task'])} "
                   f"{describe_time(datetime.fromtimestamp(r['due']), now)}" for r in pending[:5]]
         intro = ("You have one reminder: " if len(pending) == 1
@@ -286,7 +317,11 @@ class ReminderService:
         message = intro + ". ".join(spoken) + "."
         if len(pending) > 5:
             message += f" And {len(pending) - 5} more."
-        return ToolResult(True, message, {"count": len(pending)})
+        return ToolResult(
+            True,
+            message,
+            {"count": len(pending), "card": _build_reminders_card("reminders", pending, now)},
+        )
 
     def delete_reminder(self, slots: dict[str, str]) -> ToolResult:
         words = [w for w in normalize(slots.get("task", "")).split() if w not in _FILLER]
@@ -333,20 +368,53 @@ class ReminderService:
         if entry is None:
             return ToolResult(False, "I couldn't save that alarm.")
         spoken = f"{clock_text(due)} {repeat_phrase(days)}" if days else describe_time(due, now)
-        return ToolResult(True, f"Okay, alarm set for {spoken}.",
-                          {"id": entry["id"], "repeat": list(days)})
+        return ToolResult(
+            True,
+            f"Okay, alarm set for {spoken}.",
+            {
+                "id": entry["id"],
+                "repeat": list(days),
+                "card": _build_reminders_card("alarms", [entry], now),
+            },
+        )
 
     def list_alarms(self, slots: dict[str, str]) -> ToolResult:
         now = datetime.now()
         with self._lock:
             alarms = self._pending("alarm")
         if not alarms:
-            return ToolResult(True, "You have no alarms.")
+            return ToolResult(
+                True,
+                "You have no alarms.",
+                {"count": 0, "card": _build_reminders_card("alarms", [], now)},
+            )
+        card = _build_reminders_card("alarms", alarms, now)
         if len(alarms) == 1:
-            return ToolResult(True, f"You have one alarm, for {describe_alarm(alarms[0], now)}.",
-                              {"count": 1})
-        return ToolResult(True, f"You have {len(alarms)} alarms: {_alarm_times(alarms, now)}.",
-                          {"count": len(alarms)})
+            return ToolResult(
+                True,
+                f"You have one alarm, for {describe_alarm(alarms[0], now)}.",
+                {"count": 1, "card": card},
+            )
+        return ToolResult(
+            True,
+            f"You have {len(alarms)} alarms: {_alarm_times(alarms, now)}.",
+            {"count": len(alarms), "card": card},
+        )
+
+    def delete_by_id(self, item_id: str) -> ToolResult:
+        clean = item_id.strip()
+        if not clean:
+            return ToolResult(False, "Item ID is required.")
+        with self._lock:
+            match = next((r for r in self._items if r["id"] == clean and r["status"] == "pending"), None)
+            if match is None:
+                return ToolResult(False, "Item not found.")
+            self._items = [r for r in self._items if r["id"] != clean]
+            self._save()
+        kind = _kind(match)
+        if kind == "alarm":
+            return ToolResult(True, f"Cancelled the alarm for {describe_alarm(match, datetime.now())}.")
+        return ToolResult(True, f"Deleted the reminder to {to_second_person(match['task'])}.")
 
     def cancel_alarm(self, slots: dict[str, str]) -> ToolResult:
         which = normalize(slots.get("which", ""))

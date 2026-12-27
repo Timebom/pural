@@ -205,6 +205,20 @@ def build_default_engine() -> RuleEngine:
         _NO_TRIVIA + r".*(?:\b(?:tell|give|say|share|crack|got|know)\b.*\b(?:jokes?|puns?)\b"
         r"|\bmake me laugh\b|\bsay something funny\b|^(?:a\s+)?jokes?\s*$)")
 
+    # Quick Notes: explicit note commands (placed before generic open_app so "write a note" wins).
+    e.add("delete_note",
+        _POLITE + r"(?:delete|remove|clear|erase)\s+(?:my\s+|the\s+)?(?P<query>all|every|everything|last|latest|recent)\s+notes?\s*$")
+    e.add("delete_note",
+        _POLITE + r"(?:delete|remove|clear|erase)\s+(?:my\s+|the\s+|a\s+)?notes?(?:\s+(?:about|for|titled|named|saying))?\s*(?P<query>.*?)\s*$")
+    e.add("list_notes",
+        _POLITE + r"(?:list|show|read|check|get|see)\s+(?:me\s+)?(?:all\s+)?(?:my\s+|the\s+)?(?:saved\s+|quick\s+)?notes?\s*$")
+    e.add("list_notes",
+        r"^(?:what(?:'s| are)|do i have)\s+(?:any\s+)?(?:my\s+)?(?:saved\s+)?notes?\??\s*$")
+    e.add("take_note",
+        _POLITE + r"(?:take|save|write|make|add|create|jot\s+down|record)\s+(?:a\s+)?(?:quick\s+)?note(?:\s+(?:saying|that|about|for|:))?\s*(?P<text>.*?)\s*$")
+    e.add("take_note",
+        _POLITE + r"note\s+(?:down|this)(?:\s+(?:that|:))?\s*(?P<text>.*?)\s*$")
+
     # Open apps: explicit verb-first commands, placed after specific tools so "start a timer" wins.
     e.add("open_app", _POLITE + r"(?:open|launch)\s+(?:an?\s+)?(?:app|application|program)\s*$")
     e.add("open_app", _POLITE + r"(?:open|launch|start)\s+(?:the\s+|my\s+)?(?P<app>.+?)\s*$")

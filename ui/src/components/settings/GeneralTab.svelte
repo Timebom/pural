@@ -1,20 +1,88 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { patchConfig, postTestNotification } from '../../lib/api';
+	import { getDesktopAutostart, isTauriApp, setDesktopAutostart } from '../../lib/runtime';
 	import { assistantStore } from '../../lib/store.svelte';
 
 	interface Props {
 		configPath: string;
+		notificationsEnabled: boolean;
+		onNotificationsChanged: (enabled: boolean) => void;
 		onOpenModels: () => void;
 		onReplayWelcome?: () => void;
 	}
 
-	let { configPath, onOpenModels, onReplayWelcome }: Props = $props();
+	let {
+		configPath,
+		notificationsEnabled,
+		onNotificationsChanged,
+		onOpenModels,
+		onReplayWelcome,
+	}: Props = $props();
+
+	const inDesktopApp = isTauriApp();
+
+	let autostartEnabled = $state(false);
+	let autostartBusy = $state(false);
+	let autostartError = $state<string | null>(null);
+
+	let notifBusy = $state(false);
+	let notifNotice = $state<string | null>(null);
+
+	onMount(async () => {
+		if (inDesktopApp) {
+			autostartEnabled = await getDesktopAutostart();
+		}
+	});
+
+	async function toggleAutostart(): Promise<void> {
+		if (!inDesktopApp || autostartBusy) return;
+		autostartBusy = true;
+		autostartError = null;
+		const next = !autostartEnabled;
+		const res = await setDesktopAutostart(next);
+		autostartEnabled = res.enabled;
+		autostartError = res.error;
+		autostartBusy = false;
+	}
+
+	async function toggleNotifications(): Promise<void> {
+		if (notifBusy) return;
+		notifBusy = true;
+		notifNotice = null;
+		const next = !notificationsEnabled;
+		try {
+			await patchConfig({ notifications: { enabled: next } });
+			onNotificationsChanged(next);
+		} catch (e) {
+			notifNotice = e instanceof Error ? e.message : String(e);
+		} finally {
+			notifBusy = false;
+		}
+	}
+
+	async function sendTestNotification(): Promise<void> {
+		if (notifBusy) return;
+		notifBusy = true;
+		notifNotice = null;
+		try {
+			const res = await postTestNotification();
+			notifNotice = res.sent
+				? 'Test notification sent!'
+				: 'OS notification tool unavailable on this system.';
+		} catch (e) {
+			notifNotice = e instanceof Error ? e.message : String(e);
+		} finally {
+			notifBusy = false;
+		}
+	}
 </script>
 
 <div class="space-y-5">
 	<div class="border-retro-border border-b-2 pb-2.5">
 		<h2 class="text-base font-bold tracking-wide">General Settings</h2>
 		<p class="text-[11px] text-text-muted">
-			Live session controls and interface appearance — changes apply immediately
+			Live session controls, background launch, and appearance — changes apply immediately
 		</p>
 	</div>
 
@@ -41,6 +109,38 @@
 			>
 				{assistantStore.wakeEnabled ? 'WAKE: ON' : 'WAKE: OFF'}
 			</button>
+		</div>
+
+		<!-- Color Theme Toggle -->
+		<div class="border-retro-border bg-secondary/50 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-3.5">
+			<div class="min-w-0 flex-1">
+				<span class="block text-xs font-bold uppercase text-text-main">
+					Color Theme
+				</span>
+				<span class="text-xs text-text-muted">
+					Switch between Retro Light and Retro Dark palettes
+				</span>
+			</div>
+			<div class="flex shrink-0 gap-1.5">
+				<button
+					type="button"
+					class={`retro-btn-sm px-3.5 py-1.5 ${assistantStore.theme === 'light' ? 'bg-retro-purple/45' : ''}`}
+					onclick={() => {
+						if (assistantStore.theme !== 'light') assistantStore.toggleTheme();
+					}}
+				>
+					LIGHT
+				</button>
+				<button
+					type="button"
+					class={`retro-btn-sm px-3.5 py-1.5 ${assistantStore.theme === 'dark' ? 'bg-retro-purple/45' : ''}`}
+					onclick={() => {
+						if (assistantStore.theme !== 'dark') assistantStore.toggleTheme();
+					}}
+				>
+					DARK
+				</button>
+			</div>
 		</div>
 
 		<!-- Voice Speech Output Toggle -->
@@ -83,37 +183,67 @@
 			{/if}
 		</div>
 
-		<!-- Theme Appearance Toggle -->
-		<div class="border-retro-border bg-secondary/50 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 p-3.5">
-			<div class="min-w-0 flex-1">
-				<span class="block text-xs font-bold uppercase text-text-main">
-					Color Theme
-				</span>
-				<span class="text-xs text-text-muted">
-					Switch between Retro Light and Retro Dark palettes
-				</span>
+		<!-- Desktop Notifications -->
+		<div class="border-retro-border bg-secondary/50 space-y-2 rounded-xl border-2 p-3.5">
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<div class="min-w-0 flex-1">
+					<span class="block text-xs font-bold uppercase text-text-main">
+						Desktop Notifications
+					</span>
+					<span class="text-xs text-text-muted">
+						Pop native OS alerts for timers, alarms &amp; reminders (even when muted)
+					</span>
+				</div>
+				<div class="flex shrink-0 items-center gap-1.5">
+					<button
+						type="button"
+						class="retro-btn-sm px-2.5 py-1.5 text-[11px]"
+						disabled={notifBusy}
+						onclick={() => void sendTestNotification()}
+					>
+						TEST
+					</button>
+					<button
+						type="button"
+						class={`retro-btn-sm px-3.5 py-1.5 ${notificationsEnabled ? 'bg-retro-green/45' : ''}`}
+						disabled={notifBusy}
+						onclick={() => void toggleNotifications()}
+					>
+						{notificationsEnabled ? 'ALERTS: ON' : 'ALERTS: OFF'}
+					</button>
+				</div>
 			</div>
-			<div class="flex shrink-0 gap-1.5">
-				<button
-					type="button"
-					class={`retro-btn-sm px-3.5 py-1.5 ${assistantStore.theme === 'light' ? 'bg-retro-purple/45' : ''}`}
-					onclick={() => {
-						if (assistantStore.theme !== 'light') assistantStore.toggleTheme();
-					}}
-				>
-					LIGHT
-				</button>
-				<button
-					type="button"
-					class={`retro-btn-sm px-3.5 py-1.5 ${assistantStore.theme === 'dark' ? 'bg-retro-purple/45' : ''}`}
-					onclick={() => {
-						if (assistantStore.theme !== 'dark') assistantStore.toggleTheme();
-					}}
-				>
-					DARK
-				</button>
-			</div>
+			{#if notifNotice}
+				<p class="text-xs text-text-muted">{notifNotice}</p>
+			{/if}
 		</div>
+
+		<!-- Start on Login (Desktop App Only) -->
+		{#if inDesktopApp}
+			<div class="border-retro-border bg-secondary/50 space-y-2 rounded-xl border-2 p-3.5">
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<div class="min-w-0 flex-1">
+						<span class="block text-xs font-bold uppercase text-text-main">
+							Start on Login (Minimized)
+						</span>
+						<span class="text-xs text-text-muted">
+							Launch silently in the background on boot so your global hotkey is always ready
+						</span>
+					</div>
+					<button
+						type="button"
+						class={`retro-btn-sm shrink-0 px-3.5 py-1.5 ${autostartEnabled ? 'bg-retro-green/45' : ''}`}
+						disabled={autostartBusy}
+						onclick={() => void toggleAutostart()}
+					>
+						{autostartBusy ? '...' : autostartEnabled ? 'AUTOSTART: ON' : 'AUTOSTART: OFF'}
+					</button>
+				</div>
+				{#if autostartError}
+					<p class="text-xs text-text-muted">[AUTOSTART] {autostartError}</p>
+				{/if}
+			</div>
+		{/if}
 	</div>
 
 	{#if onReplayWelcome}

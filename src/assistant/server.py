@@ -67,6 +67,10 @@ class TimerCancelRequest(BaseModel):
     which: str = ""
 
 
+class ItemDeleteRequest(BaseModel):
+    id: str = ""
+
+
 class ModelDownloadRequest(BaseModel):
     targets: list[str] = []
     models_dir: str | None = None
@@ -1052,6 +1056,44 @@ def create_app(
             return {"ok": res.ok, "message": res.message}
 
         return await asyncio.to_thread(_exec)
+
+    @app.post("/api/reminders/delete")
+    async def reminder_delete(req: ItemDeleteRequest) -> dict[str, Any]:
+        item_id = req.id.strip()
+        if not item_id:
+            raise HTTPException(status_code=422, detail="id is required")
+
+        def _exec() -> dict[str, Any]:
+            res = state.controller.runtime.reminders.delete_by_id(item_id)
+            return {"ok": res.ok, "message": res.message}
+
+        return await asyncio.to_thread(_exec)
+
+    @app.post("/api/notes/delete")
+    async def note_delete(req: ItemDeleteRequest) -> dict[str, Any]:
+        note_id = req.id.strip()
+        if not note_id:
+            raise HTTPException(status_code=422, detail="id is required")
+
+        def _exec() -> dict[str, Any]:
+            notes = state.controller.runtime.notes
+            if notes is None:
+                return {"ok": False, "message": "Notes service unavailable."}
+            res = notes.delete_by_id(note_id)
+            return {"ok": res.ok, "message": res.message}
+
+        return await asyncio.to_thread(_exec)
+
+    @app.post("/api/notifications/test")
+    async def notifications_test() -> dict[str, Any]:
+        from assistant.notifier import send_notification
+
+        sent = await asyncio.to_thread(
+            send_notification,
+            "Pural · Test Notification",
+            "Desktop notifications are active for timers, alarms, and reminders.",
+        )
+        return {"sent": sent}
 
     @app.post("/api/voice/listen")
     async def voice_listen(speak: bool = True) -> dict[str, Any]:

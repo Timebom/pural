@@ -95,12 +95,57 @@ export interface TimerCardData {
 	timers: TimerCardEntry[];
 }
 
+export interface CalendarCardEvent {
+	title: string;
+	date_label: string;
+	time_label: string;
+	all_day: boolean;
+	location: string;
+}
+
+export interface CalendarCardData {
+	kind: 'calendar';
+	mode: 'day' | 'range' | 'next';
+	label: string;
+	events: CalendarCardEvent[];
+}
+
+export interface RemindersCardItem {
+	id: string;
+	kind: 'reminder' | 'alarm';
+	title: string;
+	time_label: string;
+	repeat: string;
+}
+
+export interface RemindersCardData {
+	kind: 'reminders';
+	mode: 'reminders' | 'alarms';
+	items: RemindersCardItem[];
+}
+
+export interface NotesCardEntry {
+	id: string;
+	title: string;
+	body: string;
+	created_label: string;
+}
+
+export interface NotesCardData {
+	kind: 'notes';
+	mode: 'single' | 'list';
+	notes: NotesCardEntry[];
+}
+
 export type RichCard =
 	| WeatherCardData
 	| DictionaryCardData
 	| MusicCardData
 	| SystemStatusCardData
-	| TimerCardData;
+	| TimerCardData
+	| CalendarCardData
+	| RemindersCardData
+	| NotesCardData;
 
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';
@@ -299,10 +344,16 @@ export interface AssistantSettings {
 		calendar: {
 			path: string;
 		};
+		notes: {
+			path: string;
+		};
 		power: {
 			enabled: boolean;
 			dry_run: boolean;
 		};
+	};
+	notifications: {
+		enabled: boolean;
 	};
 	shortcuts: {
 		toggle_window: string;

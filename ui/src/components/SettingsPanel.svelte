@@ -306,10 +306,16 @@
 					calendar: {
 						path: cfg.tools.calendar.path.trim(),
 					},
+					notes: {
+						path: cfg.tools.notes.path.trim(),
+					},
 					power: {
 						enabled: cfg.tools.power.enabled,
 						dry_run: cfg.tools.power.dry_run,
 					},
+				},
+				notifications: {
+					enabled: cfg.notifications.enabled,
 				},
 				shortcuts: {
 					toggle_window: cfg.shortcuts.toggle_window.trim(),
@@ -364,6 +370,10 @@
 			{#if section === 'general'}
 				<GeneralTab
 					{configPath}
+					notificationsEnabled={cfg.notifications.enabled}
+					onNotificationsChanged={(val) => {
+						if (cfg) cfg.notifications.enabled = val;
+					}}
 					onOpenModels={() => onSelectSection?.('models')}
 					{onReplayWelcome}
 				/>

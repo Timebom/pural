@@ -11,6 +11,7 @@ from assistant.config import Settings
 from assistant.core.conversation import Conversation, Reply
 from assistant.core.rules import build_default_engine
 from assistant.interfaces import IntentEngine
+from assistant.notifier import notification_title_for, send_notification
 from assistant.runtime import ToolRuntime, build_runtime
 from assistant.speaker import Speaker
 
@@ -107,10 +108,12 @@ class AssistantController:
         command_engine: IntentEngine | None = None,
         runtime_factory: Callable[[Callable[[str], None], Settings], ToolRuntime] | None = None,
         tts_problem: str | None = None,
+        notifier: Callable[[str, str], bool] | None = None,
     ) -> None:
         self._cfg = cfg
         self._speaker = speaker
         self._tts_problem = tts_problem
+        self._notifier = notifier
         self._state: AssistantState = "idle"
         self._state_lock = threading.Lock()
         self._turn_lock = threading.Lock()
@@ -217,6 +220,15 @@ class AssistantController:
 
     def _speak_announcement(self, message: str) -> None:
         self._emit(AssistantEvent(kind="announcement", text=message))
+        if self._cfg.notifications.enabled and message.strip():
+            title = notification_title_for(message)
+            notify_fn = self._notifier or send_notification
+            threading.Thread(
+                target=notify_fn,
+                args=(title, message),
+                name="desktop-notify",
+                daemon=True,
+            ).start()
         self._speak(message)
 
     def pending_announcements(self) -> bool:

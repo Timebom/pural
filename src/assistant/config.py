@@ -128,6 +128,10 @@ class CalendarSettings(_Section):
     path: Path = Path.home() / ".assistant" / "calendars"  # .ics file or directory of .ics files
 
 
+class NotesSettings(_Section):
+    path: Path = Path.home() / ".assistant" / "notes"  # directory of local Markdown notes
+
+
 class PowerSettings(_Section):
     enabled: bool = True
     dry_run: bool = False # speak the whole conversation, but never touch the computer
@@ -139,7 +143,12 @@ class ToolsSettings(_Section):
     search: SearchSettings = Field(default_factory=SearchSettings)
     reminders: RemindersSettings = Field(default_factory=RemindersSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
+    notes: NotesSettings = Field(default_factory=NotesSettings)
     power: PowerSettings = Field(default_factory=PowerSettings)
+
+
+class NotificationsSettings(_Section):
+    enabled: bool = True                # native OS desktop notifications for timers/alarms/reminders
 
 
 class ShortcutsSettings(_Section):
@@ -180,6 +189,7 @@ class Settings(_Section):
     intent_cnn: IntentCNNSettings = Field(default_factory=IntentCNNSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
     tools: ToolsSettings = Field(default_factory=ToolsSettings)
+    notifications: NotificationsSettings = Field(default_factory=NotificationsSettings)
     shortcuts: ShortcutsSettings = Field(default_factory=ShortcutsSettings)
 
     @field_validator("models_dir", mode="before")

@@ -449,6 +449,26 @@ def _join_spoken(items: list[str]) -> str:
     return ", ".join(items[:-1]) + ", and " + items[-1]
 
 
+def _build_calendar_card(
+    mode: str, label: str, events: list[CalendarEvent], now: datetime
+) -> dict:
+    return {
+        "kind": "calendar",
+        "mode": mode,
+        "label": label,
+        "events": [
+            {
+                "title": ev.title,
+                "date_label": _day_phrase(ev.start.date(), now.date()),
+                "time_label": "All day" if ev.all_day else clock_text(ev.start),
+                "all_day": ev.all_day,
+                "location": ev.location,
+            }
+            for ev in events[:12]
+        ],
+    }
+
+
 class CalendarView:
     """Read-only calendar tool backed by a local .ics file or directory of .ics files."""
 
@@ -500,7 +520,11 @@ class CalendarView:
         if mode == "next":
             upcoming = [ev for ev in events if ev.start >= now]
             if not upcoming:
-                return ToolResult(True, "You have no upcoming events on your calendar.", {"events": []})
+                return ToolResult(
+                    True,
+                    "You have no upcoming events on your calendar.",
+                    {"events": [], "card": _build_calendar_card("next", "upcoming", [], now)},
+                )
             ev = upcoming[0]
             where = f" at {ev.location}" if ev.location else ""
             if ev.all_day:
@@ -510,11 +534,15 @@ class CalendarView:
             return ToolResult(
                 True,
                 f"Your next event is {ev.title}{where} {when_text}.",
-                {"events": [ev]},
+                {"events": [ev], "card": _build_calendar_card("next", "next event", [ev], now)},
             )
 
         if not events:
-            return ToolResult(True, f"You have nothing on your calendar {label}.", {"events": []})
+            return ToolResult(
+                True,
+                f"You have nothing on your calendar {label}.",
+                {"events": [], "card": _build_calendar_card(mode, label, [], now)},
+            )
 
         include_day = mode == "range"
         spoken_items = [_format_event(ev, now, include_day) for ev in events[:MAX_SPOKEN]]
@@ -525,5 +553,5 @@ class CalendarView:
         return ToolResult(
             True,
             f"You have {len(events)} {noun} {label}: {body}{tail}.",
-            {"events": events},
+            {"events": events, "card": _build_calendar_card(mode, label, events, now)},
         )

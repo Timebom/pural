@@ -16,6 +16,7 @@ from assistant.tools.calendar import CalendarView
 from assistant.tools.dictionary import DictionaryTool
 from assistant.tools.music import MusicControl
 from assistant.tools.music import get_backend as get_music_backend
+from assistant.tools.notes import NotesStore
 from assistant.tools.power import PowerControl
 from assistant.tools.power import get_backend as get_power_backend
 from assistant.tools.reminders import ReminderService
@@ -39,6 +40,7 @@ class ToolRuntime:
     dispatcher: Dispatcher
     timers: TimerManager
     reminders: ReminderService
+    notes: NotesStore | None = None
 
     def close(self) -> None:
         self.timers.cancel_all()
@@ -56,6 +58,7 @@ def build_runtime(
     music = MusicControl(get_music_backend())
     apps = AppLauncher(get_app_backend())
     calendar = CalendarView(cfg.calendar.path.expanduser())
+    notes = NotesStore(cfg.notes.path.expanduser())
     reminders = ReminderService(cfg.reminders.path.expanduser(), on_fire=notify)
     reminders.start()
     power = PowerControl(
@@ -93,6 +96,9 @@ def build_runtime(
     d.register("now_playing", music.now_playing)
     d.register("get_calendar", calendar.get_calendar)
     d.register("open_app", apps.open_app)
+    d.register("take_note", notes.take_note)
+    d.register("list_notes", notes.list_notes)
+    d.register("delete_note", notes.delete_note)
     if cfg.online:
         weather = WeatherTool(cfg.weather.default_location, cfg.weather.timeout)
         search = WebSearch(cfg.search.region, cfg.search.backend,
@@ -107,7 +113,7 @@ def build_runtime(
         d.register("get_weather", offline)
         d.register("web_search", offline)
         d.register("define_word", offline)
-    return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders)
+    return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders, notes=notes)
 
 
 def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | None = None) -> Dispatcher:

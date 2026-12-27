@@ -68,6 +68,13 @@
 			</label>
 			<input id="cal-path" type="text" class="retro-input" bind:value={cfg.tools.calendar.path} />
 		</div>
+
+		<div class="sm:col-span-2">
+			<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="notes-path">
+				Quick Notes Folder (.md)
+			</label>
+			<input id="notes-path" type="text" class="retro-input" bind:value={cfg.tools.notes.path} />
+		</div>
 	</div>
 
 	<!-- Power Safety Controls -->

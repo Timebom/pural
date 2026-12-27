@@ -91,8 +91,14 @@ fn send_ipc_command(cmd: &str) -> bool {
     false
 }
 
-/// Handle fast CLI IPC flags (`--toggle`, `--show`, `--quit`) and single-instance focus
-/// before initializing GTK/WebKit. Returns `true` if the command was handled and the process
+fn is_minimized_launch() -> bool {
+    std::env::args()
+        .skip(1)
+        .any(|a| a == "--minimized" || a == "--hidden")
+}
+
+/// Handle fast CLI IPC flags (`--toggle`, `--show`, `--quit`, `--minimized`) and single-instance
+/// focus before initializing GTK/WebKit. Returns `true` if the command was handled and the process
 /// should exit immediately.
 pub fn handle_cli_ipc() -> bool {
     #[cfg(unix)]
@@ -111,6 +117,13 @@ pub fn handle_cli_ipc() -> bool {
         }
         if args.iter().any(|a| a == "--show") {
             if send_ipc_command("show") {
+                return true;
+            }
+            return false;
+        }
+        if args.iter().any(|a| a == "--minimized" || a == "--hidden") {
+            // Already running in background? Exit silently without popping up the window.
+            if send_ipc_command("noop") {
                 return true;
             }
             return false;
@@ -383,6 +396,219 @@ fn update_toggle_shortcut(
     shortcut: String,
 ) -> Result<String, String> {
     apply_toggle_shortcut(&app, &state, &shortcut)
+}
+
+// ---- Cross-platform Start on Login (--minimized) ----------------------------
+
+fn autostart_launch_exe() -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    if let Ok(appimage) = std::env::var("APPIMAGE") {
+        let trimmed = appimage.trim();
+        if !trimmed.is_empty() {
+            return Ok(trimmed.to_string());
+        }
+    }
+    std::env::current_exe()
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| format!("could not locate Pural executable: {e}"))
+}
+
+#[allow(dead_code)]
+fn format_linux_autostart_desktop(exe: &str) -> String {
+    let exec_line = if exe.contains(' ') {
+        format!("\"{exe}\" --minimized")
+    } else {
+        format!("{exe} --minimized")
+    };
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=Pural\n\
+         Comment=Local-first desktop voice assistant\n\
+         Exec={exec_line}\n\
+         Icon=pural-desktop\n\
+         Terminal=false\n\
+         X-GNOME-Autostart-enabled=true\n\
+         Hidden=false\n"
+    )
+}
+
+#[allow(dead_code)]
+fn format_macos_launch_agent_plist(exe: &str) -> String {
+    let escaped = exe
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+         <plist version=\"1.0\">\n\
+         <dict>\n\
+           <key>Label</key>\n\
+           <string>com.timebom.pural</string>\n\
+           <key>ProgramArguments</key>\n\
+           <array>\n\
+             <string>{escaped}</string>\n\
+             <string>--minimized</string>\n\
+           </array>\n\
+           <key>RunAtLoad</key>\n\
+           <true/>\n\
+         </dict>\n\
+         </plist>\n"
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn linux_autostart_file() -> Option<PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+        let dir = PathBuf::from(xdg);
+        if !dir.as_os_str().is_empty() {
+            return Some(dir.join("autostart").join("pural.desktop"));
+        }
+    }
+    let home = std::env::var_os("HOME")?;
+    Some(PathBuf::from(home).join(".config").join("autostart").join("pural.desktop"))
+}
+
+#[cfg(target_os = "macos")]
+fn macos_launch_agent_file() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(
+        PathBuf::from(home)
+            .join("Library")
+            .join("LaunchAgents")
+            .join("com.timebom.pural.plist"),
+    )
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux_autostart_file().map(|p| p.is_file()).unwrap_or(false)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos_launch_agent_file().map(|p| p.is_file()).unwrap_or(false)
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                "/v",
+                "Pural",
+            ])
+            .creation_flags(0x0800_0000)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let path = linux_autostart_file()
+            .ok_or_else(|| "could not resolve ~/.config/autostart directory".to_string())?;
+        if enabled {
+            let exe = autostart_launch_exe()?;
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("failed to create autostart dir: {e}"))?;
+            }
+            std::fs::write(&path, format_linux_autostart_desktop(&exe))
+                .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+            Ok(true)
+        } else {
+            if path.exists() {
+                std::fs::remove_file(&path)
+                    .map_err(|e| format!("failed to remove {}: {e}", path.display()))?;
+            }
+            Ok(false)
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let path = macos_launch_agent_file()
+            .ok_or_else(|| "could not resolve ~/Library/LaunchAgents".to_string())?;
+        if enabled {
+            let exe = autostart_launch_exe()?;
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("failed to create LaunchAgents dir: {e}"))?;
+            }
+            std::fs::write(&path, format_macos_launch_agent_plist(&exe))
+                .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+            Ok(true)
+        } else {
+            if path.exists() {
+                std::fs::remove_file(&path)
+                    .map_err(|e| format!("failed to remove {}: {e}", path.display()))?;
+            }
+            Ok(false)
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        if enabled {
+            let exe = autostart_launch_exe()?;
+            let val = format!("\"{exe}\" --minimized");
+            let status = Command::new("reg")
+                .args([
+                    "add",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    "/v",
+                    "Pural",
+                    "/t",
+                    "REG_SZ",
+                    "/d",
+                    &val,
+                    "/f",
+                ])
+                .creation_flags(0x0800_0000)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|e| format!("reg add failed: {e}"))?;
+            if !status.success() {
+                return Err("failed to register Windows login startup entry".to_string());
+            }
+            Ok(true)
+        } else {
+            let _ = Command::new("reg")
+                .args([
+                    "delete",
+                    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run",
+                    "/v",
+                    "Pural",
+                    "/f",
+                ])
+                .creation_flags(0x0800_0000)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            Ok(false)
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+    {
+        let _ = enabled;
+        Err("Start on login is not supported on this platform".to_string())
+    }
 }
 
 #[tauri::command]
@@ -787,6 +1013,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             backend_url,
             update_toggle_shortcut,
+            get_autostart,
+            set_autostart,
             quit_app
         ])
         .plugin(
@@ -836,9 +1064,13 @@ pub fn run() {
             // Hide to background on close whenever the user can summon Pural back
             // (either via a visible system tray OR via an active global shortcut, such as
             // GNOME's native custom-keybinding + single-instance Activities launcher).
-            let default_hide = tray_available || shortcut_active;
+            let default_hide = tray_available || shortcut_active || is_minimized_launch();
             let hide_on_close = env_close_to_tray_override().unwrap_or(default_hide);
             state.set_hide_on_close(hide_on_close);
+
+            if is_minimized_launch() {
+                hide_main_window(app.handle());
+            }
 
             Ok(())
         })
@@ -905,5 +1137,22 @@ mod tests {
         assert!(formatted.contains("custom0/"));
         assert!(formatted.contains("pural-toggle/"));
         assert_eq!(parse_gsettings_str_list("@as []"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn formats_autostart_entries_with_minimized_flag() {
+        let desktop = format_linux_autostart_desktop("/usr/bin/pural-desktop");
+        assert!(desktop.contains("Exec=/usr/bin/pural-desktop --minimized"));
+        assert!(desktop.contains("X-GNOME-Autostart-enabled=true"));
+
+        let spaced = format_linux_autostart_desktop("/opt/My Apps/Pural.AppImage");
+        assert!(spaced.contains("Exec=\"/opt/My Apps/Pural.AppImage\" --minimized"));
+
+        let plist = format_macos_launch_agent_plist(
+            "/Applications/Pural.app/Contents/MacOS/pural-desktop",
+        );
+        assert!(plist.contains("<string>com.timebom.pural</string>"));
+        assert!(plist.contains("<string>--minimized</string>"));
+        assert!(plist.contains("<key>RunAtLoad</key>"));
     }
 }

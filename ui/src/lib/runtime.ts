@@ -81,6 +81,31 @@ export async function updateDesktopToggleShortcut(shortcut: string): Promise<str
 	}
 }
 
+export async function getDesktopAutostart(): Promise<boolean> {
+	if (!isTauriApp() || typeof window.__TAURI_INTERNALS__?.invoke !== 'function') {
+		return false;
+	}
+	try {
+		return Boolean(await window.__TAURI_INTERNALS__.invoke('get_autostart'));
+	} catch {
+		return false;
+	}
+}
+
+export async function setDesktopAutostart(
+	enabled: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
+	if (!isTauriApp() || typeof window.__TAURI_INTERNALS__?.invoke !== 'function') {
+		return { enabled: false, error: 'Start on login is only available in the desktop app.' };
+	}
+	try {
+		const res = await window.__TAURI_INTERNALS__.invoke('set_autostart', { enabled });
+		return { enabled: Boolean(res), error: null };
+	} catch (e) {
+		return { enabled: !enabled, error: e instanceof Error ? e.message : String(e) };
+	}
+}
+
 export async function quitDesktopApp(): Promise<void> {
 	if (!isTauriApp() || typeof window.__TAURI_INTERNALS__?.invoke !== 'function') {
 		return;

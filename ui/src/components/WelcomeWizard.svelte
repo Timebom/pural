@@ -101,6 +101,7 @@
 		{ name: 'Time & Date', example: 'what time is it' },
 		{ name: 'Timers', example: 'set a timer for 5 minutes' },
 		{ name: 'Reminders', example: 'remind me to stretch at 6pm' },
+		{ name: 'Quick Notes', example: 'take a note: buy milk' },
 		{ name: 'Volume', example: 'set volume to 60%' },
 		{ name: 'Music', example: "what's playing" },
 		{ name: 'System', example: 'system status' },
