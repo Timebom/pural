@@ -72,7 +72,7 @@ def test_quantize_dequantize_preserves_precision_and_zero_rows():
 
 
 def _write_synthetic_model(path: Path, *, target_label: str, temperature: float = 1.0) -> Path:
-    """Create a tiny valid 27-class .npz archive biased cleanly toward target_label."""
+    """Create a tiny valid 38-class .npz archive biased cleanly toward target_label."""
     vocab = [*SPECIAL_TOKENS, "hello", "weather", "boston"]
     embed_dim = 4
     sub_buckets_n = 16
@@ -209,6 +209,19 @@ def bundled_cnn() -> TinyCNNEngine:
     ("jump to the next track", "next_track", {}),
     ("replay that last tune", "previous_track", {}),
     ("name this song for me", "now_playing", {}),
+    # Newly added v2 CNN tools (paraphrases missed by exact rules)
+    ("fire up obsidian for me", "open_app", {"app": "obsidian"}),
+    ("what's the meaning behind ephemeral", "define_word", {"word": "ephemeral"}),
+    ("jot a quick note buy oat milk", "take_note", {"text": "buy oat milk"}),
+    ("pull up my note list please", "list_notes", {}),
+    ("discard my newest note", "delete_note", {"query": "last"}),
+    ("hunt for my tax return pdf", "find_files", {"query": "tax return pdf"}),
+    ("browse my desktop folder", "open_folder", {"folder": "desktop"}),
+    ("peek at my clipboard text", "read_clipboard", {}),
+    ("place hello retro world on my clipboard", "copy_text", {"text": "hello retro world"}),
+    ("flush my clipboard clean", "clear_clipboard", {}),
+    ("polish the writing in my clipboard", "clipboard_action", {"action": "rewrite"}),
+    ("convert my clipboard into a quick note", "clipboard_action", {"action": "save_note"}),
 ])
 def test_bundled_cnn_handles_natural_paraphrases_and_extracts_slots(
     bundled_cnn: TinyCNNEngine,
@@ -239,6 +252,12 @@ def test_bundled_cnn_handles_natural_paraphrases_and_extracts_slots(
     "summarize the theory of relativity",
     "twenty minutes",
     "tokyo",
+    # Hard negatives for v2 CNN tools
+    "what time does the museum open on sundays",
+    "what is a half note in music theory",
+    "where is mount fuji located",
+    "how does the x11 clipboard selection protocol work",
+    "fix the grammar in this sentence i am typing",
 ])
 def test_bundled_cnn_rejects_power_commands_and_hard_negatives(
     bundled_cnn: TinyCNNEngine,

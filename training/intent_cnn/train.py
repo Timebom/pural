@@ -407,9 +407,9 @@ def calibrate_temperature(logits: np.ndarray, labels: np.ndarray) -> float:
         probs = _softmax_batch(logits / temp)
         return float(-np.mean(np.log(np.clip(probs[np.arange(len(labels)), labels], 1e-12, 1.0))))
 
-    grid = np.linspace(0.4, 3.0, 131)
+    grid = np.linspace(0.70, 3.0, 116)
     best_t = float(min(grid, key=nll))
-    fine = np.linspace(max(0.25, best_t - 0.05), best_t + 0.05, 51)
+    fine = np.linspace(max(0.70, best_t - 0.05), best_t + 0.05, 51)
     return float(min(fine, key=nll))
 
 
@@ -519,13 +519,13 @@ def main() -> None:
         default=_REPO_ROOT / "src" / "assistant" / "data" / "intent_cnn.npz",
         help="output path for the quantized .npz model",
     )
-    parser.add_argument("--epochs", type=int, default=38)
+    parser.add_argument("--epochs", type=int, default=45)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=3.5e-3)
     parser.add_argument("--embed-dim", type=int, default=64)
     parser.add_argument("--sub-buckets", type=int, default=1536)
-    parser.add_argument("--filters", type=int, default=96)
-    parser.add_argument("--hidden-dim", type=int, default=128)
+    parser.add_argument("--filters", type=int, default=112)
+    parser.add_argument("--hidden-dim", type=int, default=144)
     parser.add_argument("--max-len", type=int, default=24)
     parser.add_argument("--threshold", type=float, default=0.75)
     parser.add_argument("--seed", type=int, default=42)
@@ -548,10 +548,10 @@ def main() -> None:
     val_enc = encode_samples(val_raw, vocab, label_to_idx, args.sub_buckets, args.max_len)
     val_y = np.array([s.label_idx for s in val_enc], dtype=np.int64)
 
-    # Mild inverse-sqrt class weights with slight extra weight on UNKNOWN_INTENT to curb false positives.
+    # Mild inverse-sqrt class weights with extra weight on UNKNOWN_INTENT to curb false positives.
     counts = np.bincount([s.label_idx for s in train_enc], minlength=len(CNN_LABELS)).astype(np.float32)
     class_weights = np.sqrt(np.mean(counts) / np.maximum(counts, 1.0))
-    class_weights[label_to_idx[UNKNOWN_INTENT]] *= 1.35
+    class_weights[label_to_idx[UNKNOWN_INTENT]] *= 1.55
 
     kernel_sizes = (1, 2, 3)
     model = NumPyTextCNN(

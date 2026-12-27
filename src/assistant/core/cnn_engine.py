@@ -3,7 +3,7 @@
 Sits between RuleEngine and LLMEngine inside ChainEngine:
   RuleEngine (exact/safety-critical) -> TinyCNNEngine (paraphrases, <1 ms) -> LLMEngine (chat)
 
-After classifying an utterance into one of the 27 frozen CNN_LABELS, it rejects
+After classifying an utterance into one of the 38 frozen CNN_LABELS, it rejects
 ``unknown`` and low-confidence predictions, then delegates slot extraction to
 ``assistant.core.slots.build_intent``. Safety-critical power intents (``shutdown``,
 ``suspend``) are strictly excluded from the classifier taxonomy.

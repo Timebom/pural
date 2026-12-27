@@ -3,23 +3,11 @@ from dataclasses import dataclass
 
 from assistant.interfaces import Intent
 
-# Frozen v1.1 intent taxonomy — single source of truth for rules, slot extractors, and CNN classifier.
+# Frozen v2 intent taxonomy — single source of truth for rules, slot extractors, and CNN classifier.
 # Safety-critical power commands are NEVER classified by ML models (rules-only).
 RULES_ONLY_INTENTS: tuple[str, ...] = ("shutdown", "suspend")
-# Explicit action intents handled by Rules + LLM router (intentionally kept out of the 27-class CNN).
-RULES_AND_LLM_INTENTS: tuple[str, ...] = (
-    "open_app",
-    "define_word",
-    "take_note",
-    "list_notes",
-    "delete_note",
-    "find_files",
-    "open_folder",
-    "read_clipboard",
-    "copy_text",
-    "clear_clipboard",
-    "clipboard_action",
-)
+# Optional non-CNN tool intents (currently empty: all non-power tools are in the 38-class CNN).
+RULES_AND_LLM_INTENTS: tuple[str, ...] = ()
 
 CLASSIFIER_INTENTS: tuple[str, ...] = (
     "get_time",
@@ -48,6 +36,17 @@ CLASSIFIER_INTENTS: tuple[str, ...] = (
     "calculate",
     "tell_joke",
     "system_status",
+    "open_app",
+    "define_word",
+    "take_note",
+    "list_notes",
+    "delete_note",
+    "find_files",
+    "open_folder",
+    "read_clipboard",
+    "copy_text",
+    "clear_clipboard",
+    "clipboard_action",
 )
 
 UNKNOWN_INTENT = "unknown"

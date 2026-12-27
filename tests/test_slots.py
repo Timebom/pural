@@ -82,6 +82,39 @@ def test_every_classifier_intent_has_an_extractor_and_power_is_excluded():
     ("volume_up", "it's too quiet in here", {}),
     ("play_music", "put the tunes back on", {}),
     ("tell_joke", "make me laugh", {}),
+    # open_app
+    ("open_app", "fire up visual studio code for me", {"app": "visual studio code"}),
+    ("open_app", "boot up the firefox app", {"app": "firefox"}),
+    ("open_app", "launch an app", {}),
+    # define_word
+    ("define_word", "what's the meaning behind ephemeral", {"word": "ephemeral"}),
+    ("define_word", "check the dictionary for serendipity", {"word": "serendipity"}),
+    ("define_word", "what does the word candid mean", {"word": "candid"}),
+    ("define_word", "define a word", {}),
+    # take_note / list_notes / delete_note
+    ("take_note", "jot a quick note buy oat milk", {"text": "buy oat milk"}),
+    ("take_note", "log a note saying update resume links", {"text": "update resume links"}),
+    ("take_note", "take a note", {}),
+    ("list_notes", "show me all my saved quick notes", {}),
+    ("delete_note", "discard my newest note", {"query": "last"}),
+    ("delete_note", "wipe every saved note i have", {"query": "all"}),
+    ("delete_note", "trash the note about groceries", {"query": "groceries"}),
+    # find_files / open_folder
+    ("find_files", "hunt for my tax return pdf on this laptop", {"query": "tax return pdf"}),
+    ("find_files", "find the backups folder on my pc", {"query": "backups folder"}),
+    ("find_files", "find a file", {}),
+    ("open_folder", "take me to the downloads directory", {"folder": "downloads"}),
+    ("open_folder", "pop open my screenshots folder", {"folder": "screenshots"}),
+    # clipboard intents
+    ("read_clipboard", "peek at my clipboard text", {}),
+    ("copy_text", "place hello retro world on my clipboard", {"text": "hello retro world"}),
+    ("copy_text", "copy to clipboard", {}),
+    ("clear_clipboard", "flush my clipboard clean", {}),
+    ("clipboard_action", "convert my clipboard into a quick note", {"action": "save_note"}),
+    ("clipboard_action", "correct spelling and grammar in my clipboard", {"action": "fix grammar"}),
+    ("clipboard_action", "translate my clipboard into german", {"action": "translate my clipboard into german"}),
+    ("clipboard_action", "make bullet points out of my clipboard", {"action": "bullet points"}),
+    ("clipboard_action", "shorten what's on my clipboard", {"action": "summarize"}),
 ])
 def test_extract_slots_for_paraphrases(intent_name, text, expected):
     assert extract_slots(intent_name, text, now=NOW) == expected

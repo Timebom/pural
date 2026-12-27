@@ -84,6 +84,68 @@ _STATUS_PATTERNS = (
     ("disk", re.compile(r"\b(?:disk|storage|hard\s+drive|drive|space|full)\b")),
 )
 
+_OPEN_APP_PREFIX_RE = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:open|launch|start|run|fire\s+up|bring\s+up|boot\s+up|pull\s+up|load|pop\s+open)\s+"
+    r"(?:up\s+)?(?:(?:the|my|an?|that)\s+)?"
+    r"(?:(?:app|application|program)\s+)?"
+)
+_OPEN_APP_SUFFIX_RE = re.compile(r"\s+(?:app|application|program|for\s+me|right\s+now)\s*$")
+_OPEN_APP_EMPTY = {"app", "application", "program", "something", "an app", "the app", ""}
+
+_DEFINE_PATTERNS = (
+    re.compile(r"\b(?:definition|meaning|synonyms?|antonyms?)\s+(?:of|for)\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\b"),
+    re.compile(r"\bwhat\s+does\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s+mean\b"),
+    re.compile(r"\b(?:define|dictionary)\s+(?:(?:entry\s+)?for\s+)?(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\b"),
+    re.compile(r"\blook\s+up\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s+in\s+(?:the\s+)?dictionary\b"),
+    re.compile(r"\bmeaning\s+behind\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\b"),
+    re.compile(r"\bword\s+(?P<word>[a-z][a-z'-]*)\b"),
+)
+_DEFINE_STOP = {"a", "an", "the", "word", "this", "that", "it", "me", "in", "of", "for"}
+
+_TAKE_NOTE_PREFIX_RE = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:(?:take|save|write|make|add|create|jot(?:\s+down)?|record|put\s+down|keep|store|log)\s+"
+    r"(?:down\s+)?(?:a\s+|an\s+|the\s+|my\s+)?(?:quick\s+|new\s+|short\s+)?notes?\s*"
+    r"(?:saying|that|about|for|titled)?\s*"
+    r"|(?:jot|write|note|put)\s+down\s+(?:that\s+)?"
+    r"|note\s+this\s+(?:down\s+)?)"
+)
+
+_DELETE_NOTE_PREFIX_RE = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:delete|remove|clear|erase|wipe|drop|trash|discard|get\s+rid\s+of|scratch)\s+"
+    r"(?:out\s+)?(?:(?:my|the|a|an|saved|quick)\s+)*"
+    r"(?:notes?\s*(?:about|for|titled|named|saying)?\s*)?"
+)
+_DELETE_NOTE_SUFFIX_RE = re.compile(r"\s+(?:quick\s+|saved\s+)?notes?\s*$")
+
+_FIND_FILES_PREFIX_RE = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:(?:find|locate|search|look\s+for|hunt\s+for|dig\s+up|pull\s+up|where\s+(?:is|are))\s+"
+    r"(?:(?:through|in|on)\s+)?"
+    r"(?:(?:my|the|local|this|a|an)\s+)*"
+    r"(?:(?:computer|disk|drive|pc|laptop|mac|files?|documents?|folders?)\s+)*"
+    r"(?:(?:for|named|called|matching)\s+)?)"
+)
+_FIND_FILES_SUFFIX_RE = re.compile(r"\s+(?:on\s+(?:my|this)\s+(?:computer|laptop|pc|mac|disk|drive)|for\s+me)\s*$")
+_FIND_FILES_EMPTY = {"file", "files", "folder", "folders", "document", "documents", "directory", ""}
+
+_OPEN_FOLDER_PREFIX_RE = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:open|show|browse|go\s+to|pull\s+up|bring\s+up|launch|take\s+me\s+to|pop\s+open)\s+"
+    r"(?:up\s+)?(?:me\s+)?(?:(?:the|my|that)\s+)?"
+)
+_OPEN_FOLDER_SUFFIX_RE = re.compile(r"\s+(?:folder|directory|dir|for\s+me)\s*$")
+
+_COPY_SUFFIX_RE = re.compile(r"\s+(?:to|into|on|onto)\s+(?:my\s+|the\s+)?clipboard\s*$")
+_COPY_PREFIX_RE = re.compile(
+    r"^(?:(?:can|could|would|will)\s+you\s+)?"
+    r"(?:copy|put|place|store|send)\s+"
+    r"(?:(?:to|into|on|onto)\s+(?:my\s+|the\s+)?clipboard\s+)?"
+    r"(?:(?:this|the\s+text|the\s+phrase)\s+)?"
+)
+
 
 def _duration_span(cleaned: str) -> str | None:
     """Extract the cleanest duration phrase ('five minutes', 'two and a half hours') from text."""
@@ -236,6 +298,92 @@ def _extract_system_status(cleaned: str, now: datetime) -> dict[str, str]:
     return {}
 
 
+def _extract_open_app(cleaned: str, now: datetime) -> dict[str, str]:
+    app = _OPEN_APP_PREFIX_RE.sub("", cleaned)
+    app = _OPEN_APP_SUFFIX_RE.sub("", app).strip()
+    if app in _OPEN_APP_EMPTY:
+        return {}
+    return {"app": app}
+
+
+def _extract_define_word(cleaned: str, now: datetime) -> dict[str, str]:
+    for pattern in _DEFINE_PATTERNS:
+        match = pattern.search(cleaned)
+        if match:
+            word = match.group("word").strip()
+            if word and word not in _DEFINE_STOP:
+                return {"word": word}
+    return {}
+
+
+def _extract_take_note(cleaned: str, now: datetime) -> dict[str, str]:
+    text = _TAKE_NOTE_PREFIX_RE.sub("", cleaned).strip()
+    if not text or text == cleaned or text in ("note", "a note", "quick note"):
+        return {}
+    return {"text": text}
+
+
+def _extract_delete_note(cleaned: str, now: datetime) -> dict[str, str]:
+    words = set(cleaned.split())
+    if words & _ALL_WORDS:
+        return {"query": "all"}
+    if words & {"last", "latest", "recent", "newest"}:
+        return {"query": "last"}
+    stripped = _DELETE_NOTE_PREFIX_RE.sub("", cleaned)
+    stripped = _DELETE_NOTE_SUFFIX_RE.sub("", stripped).strip()
+    if not stripped or stripped in ("note", "notes", "my", "the", "saved", "quick"):
+        return {}
+    return {"query": stripped}
+
+
+def _extract_find_files(cleaned: str, now: datetime) -> dict[str, str]:
+    query = _FIND_FILES_SUFFIX_RE.sub("", cleaned)
+    query = _FIND_FILES_PREFIX_RE.sub("", query).strip()
+    if query in _FIND_FILES_EMPTY:
+        return {}
+    # Preserve folder cue if the original text explicitly asked for a folder/directory
+    if re.search(r"\b(?:folder|folders|directory)\b", cleaned) and not re.search(
+        r"\b(?:folder|folders|directory)\b", query
+    ):
+        query = f"{query} folder"
+    return {"query": query}
+
+
+def _extract_open_folder(cleaned: str, now: datetime) -> dict[str, str]:
+    folder = _OPEN_FOLDER_PREFIX_RE.sub("", cleaned)
+    folder = _OPEN_FOLDER_SUFFIX_RE.sub("", folder).strip()
+    if not folder or folder in ("folder", "directory", "dir", "my", "the"):
+        return {}
+    return {"folder": folder}
+
+
+def _extract_copy_text(cleaned: str, now: datetime) -> dict[str, str]:
+    stripped = _COPY_SUFFIX_RE.sub("", cleaned)
+    stripped = _COPY_PREFIX_RE.sub("", stripped).strip()
+    if not stripped or stripped in ("copy", "put", "place", "store", "send", "clipboard", "my clipboard", "the clipboard", "this"):
+        return {}
+    return {"text": stripped}
+
+
+def _extract_clipboard_action(cleaned: str, now: datetime) -> dict[str, str]:
+    if re.search(r"\b(?:note|notes|save)\b", cleaned):
+        return {"action": "save_note"}
+    trans = re.search(r"\btranslate\b.*", cleaned)
+    if trans:
+        return {"action": trans.group(0).strip()}
+    if re.search(r"\b(?:bullet|bullets|key\s+points?|list)\b", cleaned):
+        return {"action": "bullet points"}
+    if re.search(r"\b(?:fix|grammar|proofread|spell\w*)\b", cleaned):
+        return {"action": "fix grammar"}
+    if re.search(r"\b(?:rewrite|rephrase|polish|improve|clean\s+up)\b", cleaned):
+        return {"action": "rewrite"}
+    if re.search(r"\b(?:explain|break\s+down|what\s+does)\b", cleaned):
+        return {"action": "explain"}
+    if re.search(r"\b(?:summar\w*|tldr|brief|shorten|condense)\b", cleaned):
+        return {"action": "summarize"}
+    return {"action": "summarize"}
+
+
 def _no_slots(cleaned: str, now: datetime) -> dict[str, str]:
     return {}
 
@@ -269,6 +417,17 @@ EXTRACTORS: dict[str, Extractor] = {
     "calculate": _extract_calculate,
     "tell_joke": _no_slots,
     "system_status": _extract_system_status,
+    "open_app": _extract_open_app,
+    "define_word": _extract_define_word,
+    "take_note": _extract_take_note,
+    "list_notes": _no_slots,
+    "delete_note": _extract_delete_note,
+    "find_files": _extract_find_files,
+    "open_folder": _extract_open_folder,
+    "read_clipboard": _no_slots,
+    "copy_text": _extract_copy_text,
+    "clear_clipboard": _no_slots,
+    "clipboard_action": _extract_clipboard_action,
 }
 
 
