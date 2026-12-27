@@ -3,6 +3,7 @@
 	import CalendarCard from './components/CalendarCard.svelte';
 	import CommandBar from './components/CommandBar.svelte';
 	import DictionaryCard from './components/DictionaryCard.svelte';
+	import FilesCard from './components/FilesCard.svelte';
 	import MusicCard from './components/MusicCard.svelte';
 	import NotesCard from './components/NotesCard.svelte';
 	import OptionsDrawer, { type DrawerTab } from './components/OptionsDrawer.svelte';
@@ -359,6 +360,10 @@
 				{:else if item.card?.kind === 'notes'}
 					<div class="flex justify-start">
 						<NotesCard card={item.card} spokenText={item.text} />
+					</div>
+				{:else if item.card?.kind === 'files'}
+					<div class="flex justify-start">
+						<FilesCard card={item.card} spokenText={item.text} />
 					</div>
 				{:else}
 					<div class="flex justify-start">

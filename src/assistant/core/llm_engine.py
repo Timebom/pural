@@ -43,6 +43,8 @@ INTENT_SLOTS: dict[str, str | None] = {
     "take_note": "text",
     "list_notes": None,
     "delete_note": "query",
+    "find_files": "query",
+    "open_folder": "folder",
 }
 CHAT = "chat"
 
@@ -86,6 +88,8 @@ Intents:
 - take_note: save a quick local note. argument = the note text; empty if not given.
 - list_notes: list or read the user's saved notes.
 - delete_note: delete or clear a saved note. argument = which note, "last", or "all"; empty if not said.
+- find_files: find a local file or folder on this computer (Documents, Downloads, Desktop, etc.). argument = filename, keywords, and/or file type like "resume pdf" or "budget".
+- open_folder: open a local folder such as Downloads, Documents, Desktop, Pictures, or a named folder. argument = the folder name.
 - chat: everything else, including questions, facts, trivia, stories, advice, greetings and small talk.
 
 Rules:
@@ -134,6 +138,8 @@ Examples:
 "jot down buy oat milk" -> {"intent": "take_note", "argument": "buy oat milk"}
 "show my saved notes" -> {"intent": "list_notes", "argument": ""}
 "delete my last note" -> {"intent": "delete_note", "argument": "last"}
+"find my resume pdf" -> {"intent": "find_files", "argument": "resume pdf"}
+"open my downloads folder" -> {"intent": "open_folder", "argument": "downloads"}
 """
 )
 
@@ -184,6 +190,8 @@ _EVIDENCE = {
     "take_note": r"note\w*|jot|write\s+down|memo",
     "list_notes": r"note\w*|memo\w*",
     "delete_note": r"note\w*|memo\w*",
+    "find_files": r"find|locate|search|file\w*|folder\w*|directory|pdf|doc\w*|xls\w*|csv|png|jpg|zip|document\w*",
+    "open_folder": r"open|show|folder|directory|downloads?|documents?|desktop|pictures|photos|videos|home",
 }
 _EVIDENCE = {k: re.compile(rf"\b(?:{v})\b") for k, v in _EVIDENCE.items()}
 

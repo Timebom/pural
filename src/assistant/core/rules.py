@@ -62,6 +62,12 @@ def build_default_engine() -> RuleEngine:
     e.add("define_word",
         _POLITE + r"look\s+up\s+(?:the\s+word\s+)?(?P<word>[a-z][a-z'-]*)\s+in\s+(?:the\s+)?dictionary\s*$")
 
+    # Offline File Finder ("search my files ...") placed above web_search so it isn't swallowed by "search <query>".
+    e.add("find_files",
+        _POLITE + r"(?:find|locate|search)\s+(?:a\s+|an\s+|my\s+|the\s+)?(?:file|files|folder|folders|directory)\s*$")
+    e.add("find_files",
+        _POLITE + r"search\s+(?:my\s+|local\s+)?(?:files|folders|computer|disk|documents|downloads|desktop)\s+(?:for\s+)?(?P<query>.+?)\s*$")
+
     # Web search: explicit commands anchored at sentence start so "how does google work" stays chat.
     e.add("web_search",
         _POLITE + r"(?:search|look up|google)\s+(?:(?:the\s+)?(?:web|internet|online)\s+)?(?:for\s+)?(?P<query>.+)")
@@ -218,6 +224,18 @@ def build_default_engine() -> RuleEngine:
         _POLITE + r"(?:take|save|write|make|add|create|jot\s+down|record)\s+(?:a\s+)?(?:quick\s+)?note(?:\s+(?:saying|that|about|for|:))?\s*(?P<text>.*?)\s*$")
     e.add("take_note",
         _POLITE + r"note\s+(?:down|this)(?:\s+(?:that|:))?\s*(?P<text>.*?)\s*$")
+
+    # Offline File & Folder Finder (Spotlight-style — placed before open_app so "open downloads" wins).
+    e.add("find_files",
+        _POLITE + r"(?:find|locate)\s+(?:the\s+|my\s+|a\s+|an\s+)?(?:file|files|document|documents)\s+(?:named\s+|called\s+|for\s+)?(?P<query>.+?)\s*$")
+    e.add("find_files",
+        _POLITE + r"(?:find|locate)\s+(?:the\s+|my\s+|a\s+|an\s+)?(?P<query>.+?\b(?:folder|folders|directory|pdf|docx?|xlsx?|csv|pptx?|png|jpe?g|webp|mp4|mp3|wav|zip|txt|md|json|yaml|py|ics)\b.*?)\s*$")
+    e.add("find_files",
+        _POLITE + r"where\s+(?:is|are)\s+(?:the\s+|my\s+)?(?P<query>.+?\b(?:file|files|folder|directory|pdf|docx?|xlsx?|csv|pptx?|png|jpe?g|zip|txt|md)\b.*?)\??\s*$")
+    e.add("open_folder",
+        _POLITE + r"(?:open|show)\s+(?:the\s+|my\s+)?(?P<folder>downloads?|documents?|docs|desktop|pictures|photos|images|music|videos|movies|home)(?:\s+(?:folder|directory))?\s*$")
+    e.add("open_folder",
+        _POLITE + r"(?:open|show)\s+(?:the\s+|my\s+)?(?P<folder>.+?)\s+(?:folder|directory)\s*$")
 
     # Open apps: explicit verb-first commands, placed after specific tools so "start a timer" wins.
     e.add("open_app", _POLITE + r"(?:open|launch)\s+(?:an?\s+)?(?:app|application|program)\s*$")

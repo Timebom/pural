@@ -132,6 +132,37 @@ class NotesSettings(_Section):
     path: Path = Path.home() / ".assistant" / "notes"  # directory of local Markdown notes
 
 
+def _default_file_roots() -> list[Path]:
+    home = Path.home()
+    return [
+        home / "Desktop",
+        home / "Documents",
+        home / "Downloads",
+        home / "Pictures",
+        home / "Music",
+        home / "Videos",
+    ]
+
+
+class FilesSettings(_Section):
+    roots: list[Path] = Field(default_factory=_default_file_roots)
+    max_depth: int = Field(4, ge=1, le=8)
+    max_results: int = Field(10, ge=1, le=30)
+
+    @field_validator("roots", mode="before")
+    @classmethod
+    def _coerce_roots(cls, value: Any) -> Any:
+        if value is None:
+            return _default_file_roots()
+        if isinstance(value, str):
+            parts = [p.strip() for p in value.replace("\n", ",").split(",") if p.strip()]
+            return parts or _default_file_roots()
+        if isinstance(value, list):
+            cleaned = [p for p in value if str(p).strip()]
+            return cleaned or _default_file_roots()
+        return value
+
+
 class PowerSettings(_Section):
     enabled: bool = True
     dry_run: bool = False # speak the whole conversation, but never touch the computer
@@ -144,6 +175,7 @@ class ToolsSettings(_Section):
     reminders: RemindersSettings = Field(default_factory=RemindersSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     notes: NotesSettings = Field(default_factory=NotesSettings)
+    files: FilesSettings = Field(default_factory=FilesSettings)
     power: PowerSettings = Field(default_factory=PowerSettings)
 
 

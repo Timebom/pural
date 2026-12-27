@@ -14,6 +14,7 @@ from assistant.tools.apps import AppLauncher
 from assistant.tools.apps import get_backend as get_app_backend
 from assistant.tools.calendar import CalendarView
 from assistant.tools.dictionary import DictionaryTool
+from assistant.tools.files import FileFinder
 from assistant.tools.music import MusicControl
 from assistant.tools.music import get_backend as get_music_backend
 from assistant.tools.notes import NotesStore
@@ -41,6 +42,7 @@ class ToolRuntime:
     timers: TimerManager
     reminders: ReminderService
     notes: NotesStore | None = None
+    files: FileFinder | None = None
 
     def close(self) -> None:
         self.timers.cancel_all()
@@ -59,6 +61,11 @@ def build_runtime(
     apps = AppLauncher(get_app_backend())
     calendar = CalendarView(cfg.calendar.path.expanduser())
     notes = NotesStore(cfg.notes.path.expanduser())
+    files = FileFinder(
+        cfg.files.roots,
+        max_depth=cfg.files.max_depth,
+        max_results=cfg.files.max_results,
+    )
     reminders = ReminderService(cfg.reminders.path.expanduser(), on_fire=notify)
     reminders.start()
     power = PowerControl(
@@ -99,6 +106,8 @@ def build_runtime(
     d.register("take_note", notes.take_note)
     d.register("list_notes", notes.list_notes)
     d.register("delete_note", notes.delete_note)
+    d.register("find_files", files.find_files)
+    d.register("open_folder", files.open_folder)
     if cfg.online:
         weather = WeatherTool(cfg.weather.default_location, cfg.weather.timeout)
         search = WebSearch(cfg.search.region, cfg.search.backend,
@@ -113,7 +122,7 @@ def build_runtime(
         d.register("get_weather", offline)
         d.register("web_search", offline)
         d.register("define_word", offline)
-    return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders, notes=notes)
+    return ToolRuntime(dispatcher=d, timers=timers, reminders=reminders, notes=notes, files=files)
 
 
 def build_dispatcher(notify: Callable[[str], None], tools_cfg: ToolsSettings | None = None) -> Dispatcher:

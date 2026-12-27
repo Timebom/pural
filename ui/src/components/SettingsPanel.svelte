@@ -309,6 +309,9 @@
 					notes: {
 						path: cfg.tools.notes.path.trim(),
 					},
+					files: {
+						roots: cfg.tools.files.roots.map((r) => r.trim()).filter(Boolean),
+					},
 					power: {
 						enabled: cfg.tools.power.enabled,
 						dry_run: cfg.tools.power.dry_run,

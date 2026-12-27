@@ -137,6 +137,22 @@ export interface NotesCardData {
 	notes: NotesCardEntry[];
 }
 
+export interface FilesCardEntry {
+	name: string;
+	path: string;
+	display_path: string;
+	is_dir: boolean;
+	ext: string;
+	size_label: string;
+	modified_label: string;
+}
+
+export interface FilesCardData {
+	kind: 'files';
+	query: string;
+	results: FilesCardEntry[];
+}
+
 export type RichCard =
 	| WeatherCardData
 	| DictionaryCardData
@@ -145,7 +161,8 @@ export type RichCard =
 	| TimerCardData
 	| CalendarCardData
 	| RemindersCardData
-	| NotesCardData;
+	| NotesCardData
+	| FilesCardData;
 
 export interface HistoryItem {
 	type: 'user' | 'assistant' | 'announcement';
@@ -346,6 +363,11 @@ export interface AssistantSettings {
 		};
 		notes: {
 			path: string;
+		};
+		files: {
+			roots: string[];
+			max_depth: number;
+			max_results: number;
 		};
 		power: {
 			enabled: boolean;

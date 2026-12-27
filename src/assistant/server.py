@@ -71,6 +71,11 @@ class ItemDeleteRequest(BaseModel):
     id: str = ""
 
 
+class FileOpenRequest(BaseModel):
+    path: str = ""
+    action: str = "open"
+
+
 class ModelDownloadRequest(BaseModel):
     targets: list[str] = []
     models_dir: str | None = None
@@ -1081,6 +1086,24 @@ def create_app(
                 return {"ok": False, "message": "Notes service unavailable."}
             res = notes.delete_by_id(note_id)
             return {"ok": res.ok, "message": res.message}
+
+        return await asyncio.to_thread(_exec)
+
+    @app.post("/api/files/open")
+    async def files_open(req: FileOpenRequest) -> dict[str, Any]:
+        raw_path = req.path.strip()
+        action = req.action.strip().lower()
+        if not raw_path:
+            raise HTTPException(status_code=422, detail="path is required")
+        if action not in ("open", "reveal"):
+            raise HTTPException(status_code=422, detail="action must be 'open' or 'reveal'")
+
+        def _exec() -> dict[str, Any]:
+            finder = state.controller.runtime.files
+            if finder is None:
+                return {"ok": False, "message": "File finder unavailable."}
+            ok, message = finder.open_target(raw_path, reveal=(action == "reveal"))
+            return {"ok": ok, "message": message}
 
         return await asyncio.to_thread(_exec)
 

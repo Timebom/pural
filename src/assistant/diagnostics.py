@@ -318,6 +318,16 @@ def _check_notes(path: Path) -> CheckResult:
     return CheckResult("Tools", "Notes", "ok", f"{expanded} (empty)")
 
 
+def _check_files(roots: list[Path]) -> CheckResult:
+    existing = [p.expanduser() for p in roots if p.expanduser().is_dir()]
+    return CheckResult(
+        "Tools",
+        "File Finder",
+        "ok",
+        f"{len(existing)}/{len(roots)} search folder(s) ready",
+    )
+
+
 def _check_tools(cfg: Settings, probes: Probes) -> list[CheckResult]:
     results: list[CheckResult] = [
         CheckResult("Tools", "Core offline", "ok", "clock, calculator, jokes, timers"),
@@ -364,6 +374,7 @@ def _check_tools(cfg: Settings, probes: Probes) -> list[CheckResult]:
     results.append(_check_reminders(cfg.tools.reminders.path))
     results.append(_check_calendar(cfg.tools.calendar.path))
     results.append(_check_notes(cfg.tools.notes.path))
+    results.append(_check_files(cfg.tools.files.roots))
 
     if not cfg.tools.online:
         results.append(CheckResult("Tools", "Weather", "off", "online tools disabled in config"))

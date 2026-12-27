@@ -106,6 +106,7 @@
 		{ name: 'Music', example: "what's playing" },
 		{ name: 'System', example: 'system status' },
 		{ name: 'Calendar', example: "what's on my calendar today" },
+		{ name: 'File Finder', example: 'find my resume pdf' },
 		{ name: 'Open Apps', example: 'open firefox' },
 		{ name: 'Power', example: 'put computer to sleep' },
 	];

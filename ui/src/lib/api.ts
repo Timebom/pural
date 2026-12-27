@@ -171,6 +171,16 @@ export function postDeleteNote(id: string): Promise<{ ok: boolean; message: stri
 	});
 }
 
+export function postOpenFile(
+	path: string,
+	action: 'open' | 'reveal' = 'open',
+): Promise<{ ok: boolean; message: string }> {
+	return request('/api/files/open', {
+		method: 'POST',
+		body: JSON.stringify({ path, action }),
+	});
+}
+
 export function postTestNotification(): Promise<{ sent: boolean }> {
 	return request('/api/notifications/test', { method: 'POST' });
 }

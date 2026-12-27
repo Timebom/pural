@@ -13,6 +13,8 @@ RULES_AND_LLM_INTENTS: tuple[str, ...] = (
     "take_note",
     "list_notes",
     "delete_note",
+    "find_files",
+    "open_folder",
 )
 
 CLASSIFIER_INTENTS: tuple[str, ...] = (

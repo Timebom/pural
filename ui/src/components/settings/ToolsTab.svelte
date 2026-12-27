@@ -12,6 +12,22 @@
 		{ value: 'duckduckgo', label: 'duckduckgo (private)' },
 		{ value: 'auto', label: 'auto (multi-engine)' },
 	];
+
+	function parseRoots(raw: string): string[] {
+		return raw
+			.split(/[\n,]/)
+			.map((s) => s.trim())
+			.filter(Boolean);
+	}
+
+	let rootsText = $state('');
+
+	$effect(() => {
+		const current = cfg.tools.files?.roots ?? [];
+		if (parseRoots(rootsText).join('\n') !== current.join('\n')) {
+			rootsText = current.join(', ');
+		}
+	});
 </script>
 
 <div class="space-y-5">
@@ -74,6 +90,26 @@
 				Quick Notes Folder (.md)
 			</label>
 			<input id="notes-path" type="text" class="retro-input" bind:value={cfg.tools.notes.path} />
+		</div>
+
+		<div class="sm:col-span-2">
+			<label class="mb-1 block text-xs font-bold uppercase text-text-sub" for="files-roots">
+				Offline File Finder Folders (comma-separated)
+			</label>
+			<textarea
+				id="files-roots"
+				rows="2"
+				class="retro-input resize-y"
+				value={rootsText}
+				oninput={(e) => {
+					rootsText = e.currentTarget.value;
+					cfg.tools.files.roots = parseRoots(rootsText);
+				}}
+				placeholder="~/Desktop, ~/Documents, ~/Downloads, ~/Pictures, ~/Music, ~/Videos"
+			></textarea>
+			<p class="mt-1 text-[11px] text-text-muted">
+				100% offline search roots (max depth {cfg.tools.files.max_depth}, skips hidden folders &amp; node_modules)
+			</p>
 		</div>
 	</div>
 
