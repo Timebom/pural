@@ -177,7 +177,7 @@ export interface StateFrame {
 }
 
 export interface TextFrame {
-	type: 'user' | 'assistant' | 'announcement' | 'error';
+	type: 'user' | 'assistant' | 'assistant_delta' | 'announcement' | 'error';
 	text: string;
 	timestamp: number;
 	awaiting_answer?: boolean;

@@ -35,6 +35,7 @@ export class AssistantStore {
 	snapshotReceived = $state<boolean>(false);
 	awaitingAnswer = $state<boolean>(false);
 	history = $state<HistoryItem[]>([]);
+	streamingText = $state<string>('');
 	lastError = $state<string | null>(null);
 	theme = $state<ThemeMode>(loadInitialTheme());
 
@@ -218,15 +219,21 @@ export class AssistantStore {
 				this.onboardingCompleted = frame.onboarding_completed ?? true;
 				this.snapshotReceived = true;
 				this.history = frame.history;
+				this.streamingText = '';
 				this.awaitingAnswer = Boolean(frame.history.at(-1)?.awaiting_answer);
 				break;
 			case 'state':
 				this.state = frame.state;
 				break;
 			case 'user':
+				this.streamingText = '';
 				this.history = [...this.history, { type: 'user', text: frame.text, timestamp: frame.timestamp }];
 				break;
+			case 'assistant_delta':
+				this.streamingText += frame.text;
+				break;
 			case 'assistant':
+				this.streamingText = '';
 				this.history = [
 					...this.history,
 					{
@@ -273,6 +280,7 @@ export class AssistantStore {
 				}
 				break;
 			case 'error':
+				this.streamingText = '';
 				this.lastError = frame.text;
 				break;
 			case 'pong':

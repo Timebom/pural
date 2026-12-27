@@ -1,4 +1,5 @@
 import logging
+import queue
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -13,12 +14,12 @@ from assistant.core.rules import build_default_engine
 from assistant.interfaces import IntentEngine
 from assistant.notifier import notification_title_for, send_notification
 from assistant.runtime import ToolRuntime, build_runtime
-from assistant.speaker import Speaker
+from assistant.speaker import SentenceBuffer, Speaker
 
 log = logging.getLogger(__name__)
 
 AssistantState = Literal["idle", "listening", "transcribing", "thinking", "speaking"]
-EventKind = Literal["state", "user", "assistant", "announcement", "error"]
+EventKind = Literal["state", "user", "assistant", "assistant_delta", "announcement", "error"]
 
 
 @dataclass(frozen=True)
@@ -248,30 +249,101 @@ class AssistantController:
             yield
 
     def handle_text(self, text: str, *, speak: bool = True) -> Reply:
-        """Process one user utterance, emit events, speak the reply, and run any after-hook."""
+        """Process one user utterance, emit events, stream LLM + sentence-by-sentence TTS
+        when applicable, and run any after-hook."""
         with self._turn_lock:
             self._emit(AssistantEvent(kind="user", text=text))
             self.set_state("thinking")
+
+            sentence_buf = SentenceBuffer()
+            sentence_q: queue.Queue[str | None] = queue.Queue()
+            speech_thread: threading.Thread | None = None
+            streamed_any = False
+            can_speak = (
+                speak
+                and self._speaker is not None
+                and not self._speaker.muted
+            )
+
+            def _ensure_speech_thread() -> None:
+                nonlocal speech_thread
+                if speech_thread is not None or not can_speak or self._speaker is None:
+                    return
+                speaker = self._speaker
+
+                def _iter_sentences() -> Iterator[str]:
+                    while True:
+                        item = sentence_q.get()
+                        if item is None:
+                            break
+                        yield item
+
+                speech_thread = threading.Thread(
+                    target=speaker.say_stream,
+                    args=(_iter_sentences(),),
+                    kwargs={"on_start": lambda: self.set_state("speaking")},
+                    name="stream-tts",
+                    daemon=True,
+                )
+                speech_thread.start()
+
+            def _on_token(delta: str) -> None:
+                nonlocal streamed_any
+                if not delta:
+                    return
+                if not streamed_any:
+                    streamed_any = True
+                    if can_speak:
+                        _ensure_speech_thread()
+                self._emit(AssistantEvent(kind="assistant_delta", text=delta))
+                for sentence in sentence_buf.feed(delta):
+                    if can_speak:
+                        _ensure_speech_thread()
+                        log.info("stream TTS queued chunk: %r", sentence[:60])
+                        sentence_q.put(sentence)
+
             try:
-                reply = self._conversation.respond(text)
+                reply = self._conversation.respond(text, on_token=_on_token)
             except Exception as e:
                 log.exception("conversation failed for %r", text)
+                if speech_thread is not None:
+                    sentence_q.put(None)
+                    speech_thread.join(timeout=2.0)
                 self.set_state("idle")
                 self._emit(AssistantEvent(kind="error", text=str(e)))
                 return Reply("Sorry, something went wrong.")
 
-            self._emit(
-                AssistantEvent(
-                    kind="assistant",
-                    text=reply.text,
-                    awaiting_answer=reply.awaiting_answer,
-                    card=reply.card,
+            if streamed_any:
+                tail = sentence_buf.flush()
+                if tail and can_speak:
+                    _ensure_speech_thread()
+                    sentence_q.put(tail)
+                if speech_thread is not None:
+                    sentence_q.put(None)
+                self._emit(
+                    AssistantEvent(
+                        kind="assistant",
+                        text=reply.text,
+                        awaiting_answer=reply.awaiting_answer,
+                        card=reply.card,
+                    )
                 )
-            )
-            if speak:
-                self._speak(reply.text)
-            else:
+                if speech_thread is not None:
+                    speech_thread.join()
                 self.set_state("idle")
+            else:
+                self._emit(
+                    AssistantEvent(
+                        kind="assistant",
+                        text=reply.text,
+                        awaiting_answer=reply.awaiting_answer,
+                        card=reply.card,
+                    )
+                )
+                if speak:
+                    self._speak(reply.text)
+                else:
+                    self.set_state("idle")
 
             if reply.after is not None:
                 reply.after()

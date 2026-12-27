@@ -25,7 +25,9 @@
 	const showWelcome = $derived(
 		manualWelcomeOpen || (assistantStore.snapshotReceived && !assistantStore.onboardingCompleted),
 	);
-	const hasMessages = $derived(assistantStore.history.length > 0);
+	const hasMessages = $derived(
+		assistantStore.history.length > 0 || assistantStore.streamingText.length > 0,
+	);
 	const isActive = $derived(assistantStore.state !== 'idle');
 
 	const STATE_LABELS: Record<AssistantState, { text: string; bar: string }> = {
@@ -40,6 +42,7 @@
 
 	$effect(() => {
 		assistantStore.history.length;
+		assistantStore.streamingText.length;
 		if (logContainer) {
 			logContainer.scrollTop = logContainer.scrollHeight;
 		}
@@ -365,6 +368,16 @@
 					</div>
 				{/if}
 			{/each}
+
+			{#if assistantStore.streamingText}
+				<div class="flex justify-start">
+					<div class="border-retro-border bg-card max-w-[82%] rounded-2xl border-2 px-5 py-2.5 shadow-[3px_3px_0_var(--shadow-color)]">
+						<p class="text-text-main text-sm sm:text-base">
+							{assistantStore.streamingText}<span class="text-retro-purple ml-0.5 inline-block animate-pulse font-bold" aria-hidden="true">▌</span>
+						</p>
+					</div>
+				</div>
+			{/if}
 		</main>
 
 		<footer class="mx-auto w-full max-w-2xl shrink-0">

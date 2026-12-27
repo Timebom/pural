@@ -2,6 +2,7 @@ import json
 import logging
 import re
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime
 
 from assistant.core.intents import normalize
@@ -228,6 +229,13 @@ class LLMEngine:
         self._history.clear()
 
     def parse(self, text: str) -> Intent | None:
+        return self.parse_stream(text, on_token=None)
+
+    def parse_stream(
+        self,
+        text: str,
+        on_token: Callable[[str], None] | None = None,
+    ) -> Intent | None:
         text = text.strip()
         if not text:
             return None
@@ -240,19 +248,32 @@ class LLMEngine:
                 return None
             intent, argument = route
             if intent == CHAT:
-                return self._chat(text)
+                return self._chat(text, on_token=on_token)
             if not _EVIDENCE[intent].search(normalize(text)):
                 log.info("rejected %s for %r: no supporting words, treating as chat",
                     intent, text)
-                return self._chat(text)
+                return self._chat(text, on_token=on_token)
             return _to_intent(intent, argument)
         except LLMError as e:
             log.warning("LLM unavailable: %s", e)
             return None
 
-    def _chat(self, text: str) -> Intent | None:
+    def _chat(
+        self,
+        text: str,
+        on_token: Callable[[str], None] | None = None,
+    ) -> Intent | None:
         messages = [_chat_system(), *self._history, Message("user", text)]
-        answer = self._backend.chat(messages).text
+        stream_fn = getattr(self._backend, "chat_stream", None) if on_token is not None else None
+        if callable(stream_fn):
+            parts: list[str] = []
+            for delta in stream_fn(messages):
+                if delta:
+                    parts.append(delta)
+                    on_token(delta)
+            answer = "".join(parts).strip()
+        else:
+            answer = self._backend.chat(messages).text
         if not answer:
             return None
         self._history.append(Message("user", text))

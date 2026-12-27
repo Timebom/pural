@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+
 import httpx
 from ollama import Client, ResponseError
 
@@ -77,3 +79,23 @@ class OllamaBackend:
         calls = tuple(ToolCall(c.function.name, dict(c.function.arguments))
             for c in (msg.tool_calls or []))
         return LLMResponse((msg.content or  "").strip(), calls)
+
+    def chat_stream(self, messages: list[Message]) -> Iterator[str]:
+        """Stream text deltas from Ollama. Raises LLMError if the backend fails."""
+        try:
+            stream = self._client.chat(
+                model=self._model,
+                messages=[{"role": m.role, "content": m.content} for m in messages],
+                stream=True,
+                options=self._options,
+                keep_alive=self._keep_alive,
+            )
+            for chunk in stream:
+                msg = chunk.get("message") if isinstance(chunk, dict) else getattr(chunk, "message", None)
+                if msg is None:
+                    continue
+                content = msg.get("content") if isinstance(msg, dict) else getattr(msg, "content", "")
+                if isinstance(content, str) and content:
+                    yield content
+        except (ResponseError, *_UNREACHABLE) as e:
+            raise LLMError(str(e)) from e

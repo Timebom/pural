@@ -42,7 +42,12 @@ class Conversation:
         self._pending = None
         self._retries = 0
 
-    def respond(self, text: str) -> Reply:
+    def respond(
+        self,
+        text: str,
+        *,
+        on_token: Callable[[str], None] | None = None,
+    ) -> Reply:
         if self._pending is not None:
             cleaned = normalize(text)
             if cleaned in CANCEL_PHRASES:
@@ -56,7 +61,8 @@ class Conversation:
             self.cancel() # new command: drop the old question
             return self._run(fresh)
 
-        intent = self._engine.parse(text)
+        stream_fn = getattr(self._engine, "parse_stream", None) if on_token is not None else None
+        intent = stream_fn(text, on_token) if callable(stream_fn) else self._engine.parse(text)
         if intent is None:
             return Reply("Sorry, I didn't catch that.")
         return self._run(intent)

@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -188,3 +189,49 @@ class LMStudioBackend:
         text = content.strip() if isinstance(content, str) else ""
         calls = _parse_tool_calls(msg.get("tool_calls"))
         return LLMResponse(text, calls)
+
+    def chat_stream(self, messages: list[Message]) -> Iterator[str]:
+        """Stream text deltas via LM Studio's OpenAI-compatible SSE endpoint."""
+        payload: dict[str, Any] = {
+            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "temperature": self._temperature,
+            "max_tokens": self._max_tokens,
+            "stream": True,
+        }
+        if self._model:
+            payload["model"] = self._model
+
+        try:
+            with self._client.stream(
+                "POST", f"{self._base_url}/chat/completions", json=payload
+            ) as response:
+                if response.is_error:
+                    response.read()
+                    raise LLMError(
+                        f"LM Studio error ({response.status_code}): {_error_detail(response)}"
+                    )
+                for raw_line in response.iter_lines():
+                    line = raw_line.strip()
+                    if not line or line.startswith(":"):
+                        continue
+                    if not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if not data_str or data_str == "[DONE]":
+                        if data_str == "[DONE]":
+                            break
+                        continue
+                    try:
+                        chunk = json.loads(data_str)
+                    except ValueError:
+                        continue
+                    choices = chunk.get("choices") if isinstance(chunk, dict) else None
+                    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                        continue
+                    delta = choices[0].get("delta")
+                    if isinstance(delta, dict):
+                        content = delta.get("content")
+                        if isinstance(content, str) and content:
+                            yield content
+        except _UNREACHABLE as e:
+            raise LLMError(str(e)) from e
